@@ -6,7 +6,6 @@
 
 //! %Temporal.PlainDateTime.prototype%.
 
-use ak::Utf16String;
 use libgc_api::Trace;
 
 use crate::gc::class::{GcCell, define_cell};
@@ -69,8 +68,8 @@ fn typed_this_plain_date_time(vm: &Vm) -> ThrowCompletionOr<Gc<PlainDateTime>> {
     typed_this_object::<PlainDateTime>(vm, "Temporal.PlainDateTime")
 }
 
-fn string_value(vm: &Vm, string: &str) -> Value {
-    Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(string)))
+fn string_value(vm: &Vm, string: &str) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, string)?))
 }
 
 /// CalendarISOToDate(plainDateTime.[[Calendar]], plainDateTime.[[ISODateTime]].[[ISODate]]).
@@ -102,7 +101,7 @@ impl PlainDateTimePrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Temporal.PlainDateTime")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Temporal.PlainDateTime")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -234,7 +233,7 @@ impl PlainDateTimePrototype {
         Ok(Value::from_string(PrimitiveString::create(
             vm,
             plain_date_time.calendar(),
-        )))
+        )?))
     }
 
     // 5.3.4 get Temporal.PlainDateTime.prototype.era, https://tc39.es/proposal-temporal/#sec-get-temporal.plaindatetime.prototype.era
@@ -250,7 +249,7 @@ impl PlainDateTimePrototype {
             return Ok(Value::UNDEFINED);
         };
 
-        Ok(Value::from_string(PrimitiveString::create(vm, result)))
+        Ok(Value::from_string(PrimitiveString::create(vm, result)?))
     }
 
     // 5.3.5 get Temporal.PlainDateTime.prototype.eraYear, https://tc39.es/proposal-temporal/#sec-get-temporal.plaindatetime.prototype.erayear
@@ -301,7 +300,7 @@ impl PlainDateTimePrototype {
         Ok(Value::from_string(PrimitiveString::create(
             vm,
             calendar_date_of(&plain_date_time).month_code,
-        )))
+        )?))
     }
 
     // 5.3.9 get Temporal.PlainDateTime.prototype.day, https://tc39.es/proposal-temporal/#sec-get-temporal.plaindatetime.prototype.monthcode
@@ -884,7 +883,7 @@ impl PlainDateTimePrototype {
         }
 
         // 14. Return ISODateTimeToString(result, plainDateTime.[[Calendar]], precision.[[Precision]], showCalendar).
-        Ok(string_value(
+        string_value(
             vm,
             &iso_date_time_to_string(
                 &result,
@@ -892,7 +891,7 @@ impl PlainDateTimePrototype {
                 precision.precision,
                 show_calendar,
             ),
-        ))
+        )
     }
 
     // 5.3.35 Temporal.PlainDateTime.prototype.toLocaleString ( [ locales [ , options ] ] ), https://tc39.es/proposal-temporal/#sec-temporal.plaindatetime.prototype.tolocalestring
@@ -920,7 +919,7 @@ impl PlainDateTimePrototype {
 
         // 4. Return ? FormatDateTime(dateFormat, plainDateTime).
         let formatted = format_date_time(vm, &date_format, &FormattableDateTime::PlainDateTime(plain_date_time))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 5.3.36 Temporal.PlainDateTime.prototype.toJSON ( ), https://tc39.es/proposal-temporal/#sec-temporal.plaindatetime.prototype.tojson
@@ -930,7 +929,7 @@ impl PlainDateTimePrototype {
         let plain_date_time = typed_this_plain_date_time(vm)?;
 
         // 3. Return ISODateTimeToString(plainDateTime.[[ISODateTime]], plainDateTime.[[Calendar]], AUTO, AUTO).
-        Ok(string_value(
+        string_value(
             vm,
             &iso_date_time_to_string(
                 &plain_date_time.iso_date_time(),
@@ -938,7 +937,7 @@ impl PlainDateTimePrototype {
                 SecondsPrecision::Auto,
                 ShowCalendar::Auto,
             ),
-        ))
+        )
     }
 
     // 5.3.37 Temporal.PlainDateTime.prototype.valueOf ( ), https://tc39.es/proposal-temporal/#sec-temporal.plaindatetime.prototype.valueof

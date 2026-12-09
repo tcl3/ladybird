@@ -70,7 +70,7 @@ fn class_field_name(tree: &SyntaxTree<'_>, field: NodeId) -> Option<ak::Utf16Str
             let mut text = Utf16StringBuilder::new();
             text.append_ascii("#");
             text.append(tree.name_text(Name(tree.node_a(key))));
-            Some(text.to_utf16_string())
+            Some(text.to_utf16_string().expect("a name is part of the source text"))
         }
         tag::IDENT | tag::IDENT_KEY | tag::STR_KEY | tag::NUM_KEY => Some(tree.pattern_key_text(key).view().into()),
         _ => {
@@ -435,7 +435,7 @@ impl Generator<'_> {
                 let mut text = Utf16StringBuilder::new();
                 text.append_ascii("#");
                 text.append(tree.name_text(name));
-                Some(text.to_utf16_string())
+                Some(text.to_utf16_string().expect("a name is part of the source text"))
             }
             ClassElementKey::Name(name) => Some(tree.name_text(name).into()),
             ClassElementKey::Literal(key) => Some(tree.pattern_key_text(key).view().into()),

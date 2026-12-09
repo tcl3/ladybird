@@ -20,16 +20,6 @@ static GC::Ref<PrimitiveString> primitive_string_from_abi(JSPrimitiveString* str
     return cell_ref_from_abi<PrimitiveString>(string);
 }
 
-GC::Ref<PrimitiveString> PrimitiveString::create(VM& vm, Utf16String const& string)
-{
-    return primitive_string_from_abi(js_string_create_from_owned_utf16_string(vm_to_abi(vm), owned_utf16_string_to_abi(string)));
-}
-
-GC::Ref<PrimitiveString> PrimitiveString::create(VM& vm, Utf16View const& string)
-{
-    return primitive_string_from_abi(js_string_create_from_utf16_view(vm_to_abi(vm), utf16_view_to_abi(string)));
-}
-
 GC::Ref<PrimitiveString> PrimitiveString::create(VM& vm, Utf16FlyString const& string)
 {
     return primitive_string_from_abi(js_string_create_from_utf16_fly_string(vm_to_abi(vm), string.raw_identity()));

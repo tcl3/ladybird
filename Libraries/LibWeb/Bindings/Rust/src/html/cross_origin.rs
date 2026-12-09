@@ -526,14 +526,14 @@ pub(crate) fn cross_origin_own_property_keys(vm: &Vm, object: CrossOriginObject,
     // 1. Let keys be a new empty List.
     // 2. For each e of CrossOriginProperties(O), append e.[[Property]] to keys.
     for entry in cross_origin_properties(object) {
-        append(Value::from_string(PrimitiveString::create_from_utf8(
+        append(Value::from_string(PrimitiveString::create_from_static(
             vm,
             entry.property,
         )));
     }
 
     // 3. Return the concatenation of keys and « "then", @@toStringTag, @@hasInstance, @@isConcatSpreadable ».
-    append(Value::from_string(PrimitiveString::create_from_utf8(vm, "then")));
+    append(Value::from_string(PrimitiveString::create_from_static(vm, "then")));
     let well_known_symbols = vm.well_known_symbols();
     append(Value::from_symbol(well_known_symbols.to_string_tag));
     append(Value::from_symbol(well_known_symbols.has_instance));

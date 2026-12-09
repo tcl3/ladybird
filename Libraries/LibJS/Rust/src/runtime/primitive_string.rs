@@ -159,10 +159,19 @@ impl PrimitiveString {
         rhs: &PrimitiveString,
     ) -> Option<Gc<PrimitiveString>> {
         let string = concatenate_short_ascii_strings(lhs.short_flat_string()?, rhs.short_flat_string()?)?;
-        Some(Self::create(vm, string))
+        Some(Self::create_within_limit(vm, string))
     }
 
-    pub fn create(vm: &Vm, string: Utf16String) -> Gc<PrimitiveString> {
+    /// The string, or a RangeError if it is longer than a string can be.
+    pub fn create(vm: &Vm, string: Utf16String) -> ThrowCompletionOr<Gc<PrimitiveString>> {
+        if Utf16View::of_string(&string).length_in_code_units() > max_js_string_length() {
+            return vm.throw_completion(ErrorKind::RangeError, ErrorType::InvalidLength, &[&"string"]);
+        }
+        Ok(Self::create_within_limit(vm, string))
+    }
+
+    /// Creates a string that is known to be no longer than a string can be.
+    fn create_within_limit(vm: &Vm, string: Utf16String) -> Gc<PrimitiveString> {
         let view = Utf16View::of_string(&string);
         if view.is_empty() {
             return vm.empty_string();
@@ -182,15 +191,39 @@ impl PrimitiveString {
         vm.heap().allocate(|_| Self::new(string))
     }
 
-    /// Creates a string of ASCII characters.
-    pub fn create_from_ascii(vm: &Vm, characters: &[u8]) -> Gc<PrimitiveString> {
+    /// Creates a string of text that is part of the program.
+    pub fn create_from_static(vm: &Vm, string: &'static str) -> Gc<PrimitiveString> {
+        if string.is_ascii() && string.len() >= size_of::<usize>() && string.len() <= INLINE_STRING_CAPACITY {
+            let mut inline_characters = [0; INLINE_STRING_CAPACITY];
+            copy_few_bytes(&mut inline_characters, string.as_bytes());
+            return Self::create_from_inline_characters(vm, inline_characters, string.len());
+        }
+        Self::create_within_limit(vm, Utf16String::from_utf8(string))
+    }
+
+    /// Creates the string of a name that is a property key or the description of a symbol with a short affix, such as
+    /// "get " or "Symbol()". The affix can make it a few code units longer than other strings, as a name that was
+    /// never a string can be, see `create_from_fly_string()`.
+    pub fn create_from_affixed_name(vm: &Vm, name: Utf16String) -> Gc<PrimitiveString> {
+        Self::create_within_limit(vm, name)
+    }
+
+    /// The string of ASCII characters, or a RangeError if they are more than a string can hold.
+    pub fn create_from_ascii(vm: &Vm, characters: &[u8]) -> ThrowCompletionOr<Gc<PrimitiveString>> {
         debug_assert!(characters.is_ascii());
+        if characters.len() > max_js_string_length() {
+            return vm.throw_completion(ErrorKind::RangeError, ErrorType::InvalidLength, &[&"string"]);
+        }
         if characters.len() < size_of::<usize>() || characters.len() > INLINE_STRING_CAPACITY {
-            return Self::create(vm, Utf16String::from_ascii(characters));
+            return Ok(Self::create_within_limit(vm, Utf16String::from_ascii(characters)));
         }
         let mut inline_characters = [0; INLINE_STRING_CAPACITY];
         copy_few_bytes(&mut inline_characters, characters);
-        Self::create_from_inline_characters(vm, inline_characters, characters.len())
+        Ok(Self::create_from_inline_characters(
+            vm,
+            inline_characters,
+            characters.len(),
+        ))
     }
 
     /// Creates a string of the first `length` of `characters`, which are ASCII.
@@ -200,21 +233,24 @@ impl PrimitiveString {
         length: usize,
     ) -> Gc<PrimitiveString> {
         if length < size_of::<usize>() {
-            return Self::create(vm, Utf16String::from_ascii(&characters[..length]));
+            return Self::create_within_limit(vm, Utf16String::from_ascii(&characters[..length]));
         }
         vm.heap().allocate(|_| InlineString::new(characters, length)).upcast()
     }
 
-    pub fn create_from_utf16_view(vm: &Vm, string: Utf16View<'_>) -> Gc<PrimitiveString> {
+    pub fn create_from_utf16_view(vm: &Vm, string: Utf16View<'_>) -> ThrowCompletionOr<Gc<PrimitiveString>> {
         if let Utf16View::Ascii(characters) = string {
             return Self::create_from_ascii(vm, characters);
         }
-        Self::create(vm, string.to_utf16_string())
+        if string.length_in_code_units() > max_js_string_length() {
+            return vm.throw_completion(ErrorKind::RangeError, ErrorType::InvalidLength, &[&"string"]);
+        }
+        Ok(Self::create_within_limit(vm, string.to_utf16_string()))
     }
 
     /// Creates a string directly from concatenated views without intermediate `Utf16StringBuilder` allocations,
     /// using inline ASCII storage whenever the concatenated result is short ASCII.
-    pub fn create_from_views(vm: &Vm, views: &[Utf16View<'_>]) -> Gc<PrimitiveString> {
+    pub fn create_from_views(vm: &Vm, views: &[Utf16View<'_>]) -> ThrowCompletionOr<Gc<PrimitiveString>> {
         let mut total_length = 0usize;
         let mut all_ascii = true;
         for view in views {
@@ -224,7 +260,10 @@ impl PrimitiveString {
             }
         }
         if total_length == 0 {
-            return vm.empty_string();
+            return Ok(vm.empty_string());
+        }
+        if total_length > max_js_string_length() {
+            return vm.throw_completion(ErrorKind::RangeError, ErrorType::InvalidLength, &[&"string"]);
         }
         if all_ascii && total_length <= INLINE_STRING_CAPACITY {
             if total_length == 1 {
@@ -235,7 +274,7 @@ impl PrimitiveString {
                         _ => None,
                     })
                     .expect("total_length is 1");
-                return vm.single_ascii_character_string(byte);
+                return Ok(vm.single_ascii_character_string(byte));
             }
             let mut inline_characters = [0u8; INLINE_STRING_CAPACITY];
             let mut offset = 0usize;
@@ -246,7 +285,7 @@ impl PrimitiveString {
                 inline_characters[offset..offset + bytes.len()].copy_from_slice(bytes);
                 offset += bytes.len();
             }
-            return Self::create_from_inline_characters(vm, inline_characters, total_length);
+            return Ok(Self::create_from_inline_characters(vm, inline_characters, total_length));
         }
         if all_ascii {
             let string = Utf16String::from_latin1_concatenation(
@@ -257,13 +296,17 @@ impl PrimitiveString {
                     _ => unreachable!("all_ascii was checked"),
                 }),
             );
-            return vm.heap().allocate(|_| Self::new(string));
+            return Ok(vm.heap().allocate(|_| Self::new(string)));
         }
         Self::create(vm, concatenate(views))
     }
 
-    pub fn create_from_utf8(vm: &Vm, string: &str) -> Gc<PrimitiveString> {
-        Self::create(vm, Utf16String::from_utf8(string))
+    pub fn create_from_utf8(vm: &Vm, string: &str) -> ThrowCompletionOr<Gc<PrimitiveString>> {
+        // NB: Text has no more code units than bytes, so only long text is measured before it is copied.
+        if string.len() > max_js_string_length() && string.encode_utf16().count() > max_js_string_length() {
+            return vm.throw_completion(ErrorKind::RangeError, ErrorType::InvalidLength, &[&"string"]);
+        }
+        Ok(Self::create_within_limit(vm, Utf16String::from_utf8(string)))
     }
 
     pub fn create_from_fly_string(vm: &Vm, string: &Utf16FlyString) -> Gc<PrimitiveString> {

@@ -13,6 +13,7 @@ use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::runtime::big_int::{BigInt, number_to_bigint};
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::date::{
     Date, MS_PER_MINUTE, date_from_time, day, get_named_time_zone_offset_milliseconds, hour_from_time, local_time,
@@ -62,7 +63,7 @@ fn nan() -> Value {
 }
 
 fn invalid_date(vm: &Vm) -> Value {
-    Value::from_string(PrimitiveString::create_from_utf8(vm, "Invalid Date"))
+    Value::from_string(PrimitiveString::create_from_static(vm, "Invalid Date"))
 }
 
 /// The Date this value, which thisTimeValue() has already checked is a Date.
@@ -1011,7 +1012,7 @@ impl DatePrototype {
         // 4. Let t be LocalTime(tv).
         // 5. Return DateString(t).
         let string = date_string(local_time(time));
-        Ok(Value::from_string(PrimitiveString::create(vm, string)))
+        Ok(Value::from_string(PrimitiveString::create(vm, string)?))
     }
 
     // 21.4.4.36 Date.prototype.toISOString ( ), https://tc39.es/ecma262/#sec-date.prototype.toisostring
@@ -1023,7 +1024,7 @@ impl DatePrototype {
         }
 
         let string = this_object.iso_date_string();
-        Ok(Value::from_string(PrimitiveString::create(vm, string)))
+        Ok(Value::from_string(PrimitiveString::create(vm, string)?))
     }
 
     // 21.4.4.37 Date.prototype.toJSON ( key ), https://tc39.es/ecma262/#sec-date.prototype.tojson
@@ -1072,7 +1073,7 @@ impl DatePrototype {
 
         // 4. Return ? FormatDateTime(dateFormat, x).
         let formatted = format_date_time(vm, &date_format, &FormattableDateTime::Number(time))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 21.4.4.39 Date.prototype.toLocaleString ( [ reserved1 [ , reserved2 ] ] ), https://tc39.es/ecma262/#sec-date.prototype.tolocalestring
@@ -1104,7 +1105,7 @@ impl DatePrototype {
 
         // 4. Return ? FormatDateTime(dateFormat, x).
         let formatted = format_date_time(vm, &date_format, &FormattableDateTime::Number(time))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 21.4.4.40 Date.prototype.toLocaleTimeString ( [ reserved1 [ , reserved2 ] ] ), https://tc39.es/ecma262/#sec-date.prototype.tolocaletimestring
@@ -1136,7 +1137,7 @@ impl DatePrototype {
 
         // 4. Return ? FormatDateTime(timeFormat, x).
         let formatted = format_date_time(vm, &time_format, &FormattableDateTime::Number(time))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 21.4.4.41 Date.prototype.toString ( ), https://tc39.es/ecma262/#sec-date.prototype.tostring
@@ -1145,7 +1146,7 @@ impl DatePrototype {
         let time = this_time_value(vm, vm.this_value())?;
 
         // 2. Return ToDateString(tv).
-        Ok(Value::from_string(PrimitiveString::create(vm, to_date_string(time))))
+        Ok(Value::from_string(PrimitiveString::create(vm, to_date_string(time))?))
     }
 
     // 21.4.4.42 Date.prototype.toTimeString ( ), https://tc39.es/ecma262/#sec-date.prototype.totimestring
@@ -1166,8 +1167,8 @@ impl DatePrototype {
         string.append(Utf16View::of_string(&time_zone_string(time)));
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            string.to_utf16_string(),
-        )))
+            string.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 21.4.4.43 Date.prototype.toUTCString ( ), https://tc39.es/ecma262/#sec-date.prototype.toutcstring
@@ -1203,7 +1204,7 @@ impl DatePrototype {
             year.unsigned_abs(),
             Utf16View::of_string(&time_string(time)).to_utf8()
         );
-        Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &string)))
+        Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &string)?))
     }
 
     // 21.4.4.45 Date.prototype [ @@toPrimitive ] ( hint ), https://tc39.es/ecma262/#sec-date.prototype-@@toprimitive
@@ -1394,7 +1395,7 @@ pub fn time_zone_string(time: f64) -> Utf16String {
     string.append_ascii(" (");
     string.append(Utf16View::of_string(&tz_name));
     string.append_ascii(")");
-    string.to_utf16_string()
+    string.to_utf16_string().expect("the string of a date is short")
 }
 
 // 21.4.4.41.4 ToDateString ( tv ), https://tc39.es/ecma262/#sec-todatestring
@@ -1413,5 +1414,5 @@ pub fn to_date_string(time: f64) -> Utf16String {
     string.append_ascii(" ");
     string.append(Utf16View::of_string(&time_string(local)));
     string.append(Utf16View::of_string(&time_zone_string(time)));
-    string.to_utf16_string()
+    string.to_utf16_string().expect("the string of a date is short")
 }

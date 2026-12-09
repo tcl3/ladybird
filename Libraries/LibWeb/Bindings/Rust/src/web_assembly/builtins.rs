@@ -8,6 +8,7 @@
 //! https://webassembly.github.io/spec/js-api/#instantiate-imported-strings
 
 use core::ffi::c_void;
+use libjs_rust::api::ThrowCompletionOr;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -111,8 +112,12 @@ fn string_reference(vm: &Vm, string: Gc<PrimitiveString>) -> WasmValue {
     to_webassembly_value(vm, Value::from_string(string), EXTERNREF).must()
 }
 
-fn string_reference_of_code_units(vm: &Vm, code_units: &[u16]) -> WasmValue {
-    string_reference(vm, PrimitiveString::create(vm, Utf16String::from_utf16(code_units)))
+/// The string of the code units, or a trap if they are more than a string can hold.
+fn string_reference_of_code_units(vm: &Vm, code_units: &[u16]) -> Result<WasmValue, Trap> {
+    match PrimitiveString::create(vm, Utf16String::from_utf16(code_units)) {
+        Ok(string) => Ok(string_reference(vm, string)),
+        Err(_) => Err(trap("Invalid string length")),
+    }
 }
 
 fn i32_of(value: WasmValue) -> i32 {
@@ -246,7 +251,7 @@ mod js_string_builtins {
         }
 
         // 7. Return result.
-        Ok(string_reference_of_code_units(vm, &result))
+        string_reference_of_code_units(vm, &result)
     }
 
     // https://webassembly.github.io/spec/js-api/#js-string-intocharcodearray
@@ -297,10 +302,7 @@ mod js_string_builtins {
     // https://webassembly.github.io/spec/js-api/#js-string-fromcharcode
     pub(super) fn from_char_code(vm: &Vm, arguments: &[WasmValue]) -> Result<WasmValue, Trap> {
         // 1. Return FromCharCode(v).
-        Ok(string_reference_of_code_units(
-            vm,
-            &[super::from_char_code(i32_of(arguments[0]))],
-        ))
+        string_reference_of_code_units(vm, &[super::from_char_code(i32_of(arguments[0]))])
     }
 
     // https://webassembly.github.io/spec/js-api/#js-string-fromcodepoint
@@ -316,13 +318,10 @@ mod js_string_builtins {
         // 2. Return ! Call(String.fromCodePoint, undefined, « ToJSValue(v) »).
         // NB: A code point beyond the BMP is a surrogate pair, and a surrogate code point is a lone surrogate.
         if v < 0x10000 {
-            return Ok(string_reference_of_code_units(vm, &[v as u16]));
+            return string_reference_of_code_units(vm, &[v as u16]);
         }
         let offset = v - 0x10000;
-        Ok(string_reference_of_code_units(
-            vm,
-            &[0xd800 | (offset >> 10) as u16, 0xdc00 | (offset & 0x3ff) as u16],
-        ))
+        string_reference_of_code_units(vm, &[0xd800 | (offset >> 10) as u16, 0xdc00 | (offset & 0x3ff) as u16])
     }
 
     // https://webassembly.github.io/spec/js-api/#js-string-charcodeat
@@ -803,7 +802,7 @@ pub(crate) fn instantiate_imported_strings(
     vm: &Vm,
     module: &CompiledModule,
     imported_string_module: &UsvString,
-) -> Gc<Object> {
+) -> ThrowCompletionOr<Gc<Object>> {
     let realm = vm
         .current_realm()
         .expect("instantiating imported strings runs in a realm");
@@ -825,7 +824,7 @@ pub(crate) fn instantiate_imported_strings(
         let string_constant = Utf16String::from_utf8(&import.name);
 
         // 3. Let status be ! CreateDataProperty(exportsObject, stringConstant, stringConstant).
-        let value = Value::from_string(PrimitiveString::create(vm, string_constant.clone()));
+        let value = Value::from_string(PrimitiveString::create(vm, string_constant.clone())?);
         let status = exports_object
             .create_data_property(vm, &PropertyKey::from(&string_constant), value, None, None)
             .must();
@@ -835,5 +834,5 @@ pub(crate) fn instantiate_imported_strings(
     }
 
     // 4. Return exportsObject.
-    exports_object
+    Ok(exports_object)
 }

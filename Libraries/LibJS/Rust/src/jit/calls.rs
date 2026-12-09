@@ -1430,7 +1430,11 @@ pub extern "C" fn libjs_jit_primitive_to_string(vm: &Vm, primitive: u64) -> u64 
     assert!(!primitive.is_object());
     // 22.1.1.1 String ( value ), https://tc39.es/ecma262/#sec-string-constructor-string-value
     if primitive.is_symbol() {
-        return Value::from_string(PrimitiveString::create(vm, primitive.as_symbol().descriptive_string())).0;
+        return Value::from_string(PrimitiveString::create_from_affixed_name(
+            vm,
+            primitive.as_symbol().descriptive_string(),
+        ))
+        .0;
     }
     // NB: ToString of other primitives runs no code and cannot throw.
     Value::from_string(primitive.to_primitive_string(vm).must()).0

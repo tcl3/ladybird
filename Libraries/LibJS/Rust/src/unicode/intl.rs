@@ -13,7 +13,7 @@ use core::ptr::NonNull;
 use ak::Utf16String;
 
 use super::{UnicodeTextMappingOutput, collect_text};
-use crate::utf16::{Utf16StringBuilder, Utf16View};
+use crate::utf16::{StringTooLong, Utf16StringBuilder, Utf16View};
 
 /// UnicodeIntlText: a borrowed string in either of AK::Utf16View's storages.
 #[repr(C)]
@@ -1294,7 +1294,7 @@ fn append_language_id_to_builder(builder: &mut Utf16StringBuilder, language_id: 
 
 impl LanguageID {
     /// Unicode::LanguageID::to_utf16_string.
-    pub fn to_utf16_string(&self) -> Utf16String {
+    pub fn to_utf16_string(&self) -> Result<Utf16String, StringTooLong> {
         let mut builder = Utf16StringBuilder::new();
         append_language_id_to_builder(&mut builder, self);
         builder.to_utf16_string()
@@ -1303,7 +1303,7 @@ impl LanguageID {
 
 impl LocaleID {
     /// Unicode::LocaleID::to_utf16_string.
-    pub fn to_utf16_string(&self) -> Utf16String {
+    pub fn to_utf16_string(&self) -> Result<Utf16String, StringTooLong> {
         fn append_segment(builder: &mut Utf16StringBuilder, segment: &Utf16String) {
             if segment.is_empty() {
                 return;

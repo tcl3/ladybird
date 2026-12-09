@@ -6,7 +6,6 @@
 
 //! %Temporal.PlainMonthDay.prototype%.
 
-use ak::Utf16String;
 use libgc_api::Trace;
 
 use crate::gc::class::{GcCell, define_cell};
@@ -57,8 +56,8 @@ fn typed_this_plain_month_day(vm: &Vm) -> ThrowCompletionOr<Gc<PlainMonthDay>> {
     typed_this_object::<PlainMonthDay>(vm, "Temporal.PlainMonthDay")
 }
 
-fn string_value(vm: &Vm, string: &str) -> Value {
-    Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(string)))
+fn string_value(vm: &Vm, string: &str) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, string)?))
 }
 
 impl PlainMonthDayPrototype {
@@ -81,7 +80,7 @@ impl PlainMonthDayPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Temporal.PlainMonthDay")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Temporal.PlainMonthDay")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -133,7 +132,7 @@ impl PlainMonthDayPrototype {
         Ok(Value::from_string(PrimitiveString::create(
             vm,
             plain_month_day.calendar(),
-        )))
+        )?))
     }
 
     // 10.3.4 get Temporal.PlainMonthDay.prototype.monthCode, https://tc39.es/proposal-temporal/#sec-get-temporal.plainmonthday.prototype.monthcode
@@ -148,7 +147,7 @@ impl PlainMonthDayPrototype {
             plain_month_day.iso_date(),
         )
         .month_code;
-        Ok(Value::from_string(PrimitiveString::create(vm, month_code)))
+        Ok(Value::from_string(PrimitiveString::create(vm, month_code)?))
     }
 
     // 10.3.5 get Temporal.PlainMonthDay.prototype.day, https://tc39.es/proposal-temporal/#sec-get-temporal.plainmonthday.prototype.day
@@ -258,10 +257,7 @@ impl PlainMonthDayPrototype {
         let show_calendar = get_temporal_show_calendar_name_option(vm, &resolved_options)?;
 
         // 5. Return TemporalMonthDayToString(plainMonthDay, showCalendar).
-        Ok(string_value(
-            vm,
-            &temporal_month_day_to_string(&plain_month_day, show_calendar),
-        ))
+        string_value(vm, &temporal_month_day_to_string(&plain_month_day, show_calendar))
     }
 
     // 10.3.9 Temporal.PlainMonthDay.prototype.toLocaleString ( [ locales [ , options ] ] ), https://tc39.es/proposal-temporal/#sec-temporal.plainmonthday.prototype.tolocalestring
@@ -289,7 +285,7 @@ impl PlainMonthDayPrototype {
 
         // 4. Return ? FormatDateTime(dateFormat, plainMonthDay).
         let formatted = format_date_time(vm, &date_format, &FormattableDateTime::PlainMonthDay(plain_month_day))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 10.3.10 Temporal.PlainMonthDay.prototype.toJSON ( ), https://tc39.es/proposal-temporal/#sec-temporal.plainmonthday.prototype.tolocalestring
@@ -299,10 +295,7 @@ impl PlainMonthDayPrototype {
         let plain_month_day = typed_this_plain_month_day(vm)?;
 
         // 3. Return TemporalMonthDayToString(plainMonthDay, auto).
-        Ok(string_value(
-            vm,
-            &temporal_month_day_to_string(&plain_month_day, ShowCalendar::Auto),
-        ))
+        string_value(vm, &temporal_month_day_to_string(&plain_month_day, ShowCalendar::Auto))
     }
 
     // 10.3.11 Temporal.PlainMonthDay.prototype.valueOf ( ), https://tc39.es/proposal-temporal/#sec-temporal.plainmonthday.prototype.valueof

@@ -103,7 +103,7 @@ impl DateTimeFormatPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.DateTimeFormat")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.DateTimeFormat")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -172,7 +172,7 @@ impl DateTimeFormatPrototype {
         let create_data_property = |property: &PropertyKey, value: Value| {
             options.create_data_property_or_throw(vm, property, value).must();
         };
-        let string = |string: &'static str| Value::from_string(PrimitiveString::create_from_utf8(vm, string));
+        let string = |string: &'static str| Value::from_string(PrimitiveString::create_from_static(vm, string));
 
         // 5. For each row of Table 15, except the header row, in table order, do
         //    a. Let p be the Property value of the current row.
@@ -195,19 +195,19 @@ impl DateTimeFormatPrototype {
         //        ii. Perform ! CreateDataPropertyOrThrow(options, p, v).
         create_data_property(
             &names.locale,
-            Value::from_string(PrimitiveString::create(vm, date_time_format.locale())),
+            Value::from_string(PrimitiveString::create(vm, date_time_format.locale())?),
         );
         create_data_property(
             &names.calendar,
-            Value::from_string(PrimitiveString::create(vm, date_time_format.calendar())),
+            Value::from_string(PrimitiveString::create(vm, date_time_format.calendar())?),
         );
         create_data_property(
             &names.numberingSystem,
-            Value::from_string(PrimitiveString::create(vm, date_time_format.numbering_system())),
+            Value::from_string(PrimitiveString::create(vm, date_time_format.numbering_system())?),
         );
         create_data_property(
             &names.timeZone,
-            Value::from_string(PrimitiveString::create(vm, date_time_format.time_zone())),
+            Value::from_string(PrimitiveString::create(vm, date_time_format.time_zone())?),
         );
 
         let format = date_time_format.date_time_format();
@@ -303,7 +303,7 @@ impl DateTimeFormatPrototype {
 
         // 6. Return ? FormatDateTimeRange(dtf, x, y).
         let formatted = format_date_time_range(vm, &date_time_format, &start_date, &end_date)?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 11.3.5 Intl.DateTimeFormat.prototype.formatRangeToParts ( startDate, endDate ), https://tc39.es/ecma402/#sec-Intl.DateTimeFormat.prototype.formatRangeToParts

@@ -19,8 +19,9 @@ use core::cell::Cell;
 use core::ffi::c_void;
 use core::ops::Deref;
 use core::ptr::NonNull;
+use libjs_rust::api::Must;
 
-use ak::Utf16FlyString;
+use ak::{Utf16FlyString, Utf16String};
 use libjs_rust::api::{
     Attribute, CellHeader, DeferGc, DirectGetterConfiguration, DirectGetterFunction, EmbedderCell, EmbedderClass,
     EmbedderValue, ErrorKind, ErrorType, ExternalMemorySize, FunctionObject, Gc, HostObject,
@@ -701,6 +702,40 @@ pub(crate) fn report_an_exception(realm: Gc<Realm>, exception: Value) {
     exception_reporting::report_the_exception(vm, exception, realm);
 }
 
+/// The string as a value for code that has nobody to throw to. A string that is too long is reported as an exception
+/// of the realm, and there is no value.
+pub(crate) fn string_value_or_report(vm: &Vm, realm: Gc<Realm>, string: Utf16String) -> Option<Value> {
+    if string.length_in_code_units() <= libjs_rust::api::max_js_string_length()
+        && let Ok(string) = PrimitiveString::create(vm, string)
+    {
+        return Some(Value::from_string(string));
+    }
+    report_a_string_that_is_too_long(vm, realm);
+    None
+}
+
+/// `string_value_or_report()` of UTF-8 text, which is measured before it is copied.
+pub(crate) fn utf8_string_value_or_report(vm: &Vm, realm: Gc<Realm>, text: &str) -> Option<Value> {
+    if let Ok(string) = libjs_rust::api::string_of_utf8(text)
+        && let Ok(string) = PrimitiveString::create(vm, string)
+    {
+        return Some(Value::from_string(string));
+    }
+    report_a_string_that_is_too_long(vm, realm);
+    None
+}
+
+/// Reports a RangeError of the realm for a string that is too long.
+pub(crate) fn report_a_string_that_is_too_long(vm: &Vm, realm: Gc<Realm>) {
+    // NB: The exception is created in the realm, which a task has not entered.
+    let error = with_temporary_execution_context(realm, || {
+        vm.throw_completion::<()>(ErrorKind::RangeError, ErrorType::InvalidLength, &[&"string"])
+    });
+    if let Err(error) = error {
+        report_an_exception(realm, error.value());
+    }
+}
+
 /// https://html.spec.whatwg.org/multipage/webappapis.html#report-an-exception
 /// Reports the exception to the global object of the realm, which fires an error event at it.
 pub(crate) fn report_an_exception_to_global_object(realm: Gc<Realm>, exception: Value) {
@@ -1175,7 +1210,8 @@ pub(crate) fn define_interface_object_properties(
 }
 
 fn ascii_string(vm: &Vm, string: &str) -> Value {
-    Value::from_string(PrimitiveString::create_from_ascii(vm, string.as_bytes()))
+    // NB: The string is the name of an interface.
+    Value::from_string(PrimitiveString::create_from_ascii(vm, string.as_bytes()).must())
 }
 
 /// A new object for a dictionary value, https://webidl.spec.whatwg.org/#js-dictionary

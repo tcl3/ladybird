@@ -9,7 +9,7 @@ use core::ops::Deref;
 use ak::Utf16String;
 use libgc_api::Trace;
 
-use super::completion::{Throw, ThrowCompletionOr};
+use super::completion::{Must, Throw, ThrowCompletionOr};
 use super::error_types::ErrorType;
 use crate::gc::class::{Class, ExternalMemorySize, GcCell, define_cell, downcast_ref};
 use crate::interpreter::vm::Vm;
@@ -24,7 +24,8 @@ use crate::runtime::primitive_string::PrimitiveString;
 use crate::runtime::property_attributes::{Attribute, PropertyAttributes};
 use crate::runtime::realm::Realm;
 use crate::runtime::suppressed_error::SuppressedError;
-use crate::utf16::Utf16Display;
+use crate::utf16::{MAX_MESSAGE_LENGTH, MAX_STRING_LENGTH, Utf16Display, Utf16View};
+use ak::unicode_utils::{is_utf16_high_surrogate, is_utf16_low_surrogate};
 
 /// The constructors of the errors the runtime and its embedder throw: %Error%, the NativeError constructors,
 /// %AggregateError% and %SuppressedError%.
@@ -226,11 +227,25 @@ impl Error {
     }
 
     pub fn set_message(&self, vm: &Vm, message: Utf16String) {
+        // NB: A message that is too long for a string keeps the text that fits in a message that was formatted, see
+        //     `utf16_formatted()`.
+        let view = Utf16View::of_string(&message);
+        let message = if view.length_in_code_units() > MAX_STRING_LENGTH {
+            let mut length = MAX_MESSAGE_LENGTH;
+            if is_utf16_high_surrogate(view.code_unit_at(length - 1))
+                && is_utf16_low_surrogate(view.code_unit_at(length))
+            {
+                length -= 1;
+            }
+            view.substring_view(0, length).to_utf16_string()
+        } else {
+            message
+        };
         let attributes = PropertyAttributes::new(Attribute::WRITABLE | Attribute::CONFIGURABLE);
         self.define_direct_property(
             vm,
             &vm.names.message,
-            Value::from_string(PrimitiveString::create(vm, message)),
+            Value::from_string(PrimitiveString::create(vm, message).must()),
             attributes,
         );
     }

@@ -155,7 +155,7 @@ pub fn format_list(list_format: &ListFormat, list: &[Utf16String]) -> Utf16Strin
 }
 
 // 14.5.4 FormatListToParts ( listFormat, list ), https://tc39.es/ecma402/#sec-formatlisttoparts
-pub fn format_list_to_parts(vm: &Vm, list_format: &ListFormat, list: &[Utf16String]) -> Gc<Array> {
+pub fn format_list_to_parts(vm: &Vm, list_format: &ListFormat, list: &[Utf16String]) -> ThrowCompletionOr<Gc<Array>> {
     let realm = vm.current_realm().expect("FormatListToParts runs in a realm");
 
     // 1. Let parts be ! CreatePartsFromList(listFormat, list).
@@ -175,7 +175,7 @@ pub fn format_list_to_parts(vm: &Vm, list_format: &ListFormat, list: &[Utf16Stri
             .create_data_property_or_throw(
                 vm,
                 &vm.names.type_,
-                Value::from_string(PrimitiveString::create(vm, part.type_)),
+                Value::from_string(PrimitiveString::create(vm, part.type_)?),
             )
             .must();
 
@@ -184,7 +184,7 @@ pub fn format_list_to_parts(vm: &Vm, list_format: &ListFormat, list: &[Utf16Stri
             .create_data_property_or_throw(
                 vm,
                 &vm.names.value,
-                Value::from_string(PrimitiveString::create(vm, part.value)),
+                Value::from_string(PrimitiveString::create(vm, part.value)?),
             )
             .must();
 
@@ -197,7 +197,7 @@ pub fn format_list_to_parts(vm: &Vm, list_format: &ListFormat, list: &[Utf16Stri
     }
 
     // 5. Return result.
-    result
+    Ok(result)
 }
 
 // 14.5.5 StringListFromIterable ( iterable ), https://tc39.es/ecma402/#sec-createstringlistfromiterable

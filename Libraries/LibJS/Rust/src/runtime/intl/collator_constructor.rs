@@ -133,7 +133,7 @@ impl CollatorConstructor {
         //     a. Let localeData be %Intl.Collator%.[[SearchLocaleData]].
 
         // 11. Let optionsResolution be ? ResolveOptions(%Intl.Collator%, localeData, CreateArrayFromList(requestedLocales), options).
-        let requested_locales_array = create_array_from_string_list(vm, realm, &requested_locales);
+        let requested_locales_array = create_array_from_string_list(vm, realm, &requested_locales)?;
         let options_resolution = resolve_options(
             vm,
             &*collator,

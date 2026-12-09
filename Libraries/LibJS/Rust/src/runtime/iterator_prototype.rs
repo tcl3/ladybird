@@ -19,6 +19,7 @@ use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::runtime::abstract_operations::call_function_object;
 use crate::runtime::array::Array;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Completion, Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -681,8 +682,8 @@ impl IteratorPrototype {
             let Some(value) = value else {
                 return Ok(Value::from_string(PrimitiveString::create(
                     vm,
-                    result.to_utf16_string(),
-                )));
+                    result.to_utf16_string().or_throw(vm)?,
+                )?));
             };
 
             // c. If first is true, then

@@ -5,6 +5,7 @@
  */
 
 use ak::Utf16String;
+use libjs_rust::api::Must;
 use libjs_rust::api::{
     Array, ArrayBuffer, ArrayBufferShared, MarkedVec, PrimitiveString, TypedArrayKind, Value,
     create_typed_array_on_buffer,
@@ -50,7 +51,8 @@ impl ContextState {
 }
 
 pub(crate) fn string_value(cx: &CallContext, string: Utf16String) -> Value {
-    Value::from_string(PrimitiveString::create(cx.vm(), string))
+    // NB: The string is one the graphics driver or the browser made.
+    Value::from_string(PrimitiveString::create(cx.vm(), string).must())
 }
 
 pub(crate) fn object_or_null<T: Interface>(cx: &CallContext, object: Option<Ref<T>>) -> Value {

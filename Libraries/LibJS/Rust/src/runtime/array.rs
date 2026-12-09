@@ -658,10 +658,10 @@ pub fn compare_array_elements(
     }
 
     // 5. Let xString be ? ToString(x).
-    let x_string = PrimitiveString::create(vm, x.to_utf16_string(vm)?);
+    let x_string = PrimitiveString::create(vm, x.to_utf16_string(vm)?)?;
 
     // 6. Let yString be ? ToString(y).
-    let y_string = PrimitiveString::create(vm, y.to_utf16_string(vm)?);
+    let y_string = PrimitiveString::create(vm, y.to_utf16_string(vm)?)?;
 
     // 7. Let xSmaller be ! IsLessThan(xString, yString, true).
     let x_smaller = is_less_than(vm, Value::from_string(x_string), Value::from_string(y_string), true).must();

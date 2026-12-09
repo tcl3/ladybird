@@ -558,7 +558,7 @@ pub fn format_date_time_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.type_,
-                Value::from_string(PrimitiveString::create(vm, part.type_)),
+                Value::from_string(PrimitiveString::create(vm, part.type_)?),
             )
             .must();
 
@@ -567,7 +567,7 @@ pub fn format_date_time_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.value,
-                Value::from_string(PrimitiveString::create(vm, part.value)),
+                Value::from_string(PrimitiveString::create(vm, part.value)?),
             )
             .must();
 
@@ -687,7 +687,7 @@ pub fn format_date_time_range_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.type_,
-                Value::from_string(PrimitiveString::create(vm, part.type_)),
+                Value::from_string(PrimitiveString::create(vm, part.type_)?),
             )
             .must();
 
@@ -696,7 +696,7 @@ pub fn format_date_time_range_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.value,
-                Value::from_string(PrimitiveString::create(vm, part.value)),
+                Value::from_string(PrimitiveString::create(vm, part.value)?),
             )
             .must();
 
@@ -705,7 +705,7 @@ pub fn format_date_time_range_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.source,
-                Value::from_string(PrimitiveString::create(vm, part.source)),
+                Value::from_string(PrimitiveString::create(vm, part.source)?),
             )
             .must();
 

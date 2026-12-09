@@ -19,6 +19,24 @@ use crate::runtime::promise::{Promise, promise_resolve};
 #[derive(Clone, Copy, Debug)]
 pub struct Throw(Value);
 
+/// Turns what a builder says of code units that are more than a string can have into a RangeError.
+pub trait OrThrowStringTooLong<T> {
+    fn or_throw(self, vm: &Vm) -> ThrowCompletionOr<T>;
+}
+
+impl<T> OrThrowStringTooLong<T> for Result<T, crate::utf16::StringTooLong> {
+    fn or_throw(self, vm: &Vm) -> ThrowCompletionOr<T> {
+        match self {
+            Ok(value) => Ok(value),
+            Err(crate::utf16::StringTooLong) => vm.throw_completion(
+                crate::runtime::error::ErrorKind::RangeError,
+                crate::runtime::error_types::ErrorType::InvalidLength,
+                &[&"string"],
+            ),
+        }
+    }
+}
+
 impl Throw {
     pub fn new(value: Value) -> Self {
         debug_assert!(!value.is_empty());

@@ -166,8 +166,9 @@ impl SymbolConstructor {
         }
 
         // 2. Return KeyForSymbol(sym).
-        Ok(argument.as_symbol().key().map_or(Value::UNDEFINED, |key| {
-            Value::from_string(PrimitiveString::create(vm, key))
-        }))
+        match argument.as_symbol().key() {
+            Some(key) => Ok(Value::from_string(PrimitiveString::create(vm, key)?)),
+            None => Ok(Value::UNDEFINED),
+        }
     }
 }

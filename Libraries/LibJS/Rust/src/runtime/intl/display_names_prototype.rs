@@ -59,7 +59,7 @@ impl DisplayNamesPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.DisplayNames")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.DisplayNames")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -101,12 +101,12 @@ impl DisplayNamesPrototype {
         //     b. Let v be the value of displayNames's internal slot whose name is the Internal Slot value of the current row.
         //     c. If v is not undefined, then
         //         i. Perform ! CreateDataPropertyOrThrow(options, p, v).
-        let string = |string: &str| Value::from_string(PrimitiveString::create_from_utf8(vm, string));
+        let string = |string: &'static str| Value::from_string(PrimitiveString::create_from_static(vm, string));
         options
             .create_data_property_or_throw(
                 vm,
                 &names.locale,
-                Value::from_string(PrimitiveString::create(vm, display_names.locale())),
+                Value::from_string(PrimitiveString::create(vm, display_names.locale())?),
             )
             .must();
         options
@@ -167,7 +167,7 @@ impl DisplayNamesPrototype {
         };
 
         if let Some(result) = result {
-            return Ok(Value::from_string(PrimitiveString::create(vm, result)));
+            return Ok(Value::from_string(PrimitiveString::create(vm, result)?));
         }
 
         // 7. If displayNames.[[Fallback]] is "code", return code.

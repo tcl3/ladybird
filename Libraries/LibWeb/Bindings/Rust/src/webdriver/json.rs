@@ -10,6 +10,8 @@ use core::cell::UnsafeCell;
 use core::ffi::c_void;
 use core::marker::{PhantomData, PhantomPinned};
 use core::ptr::NonNull;
+use libjs_rust::api::Must;
+use libjs_rust::api::ThrowCompletionOr;
 
 use ak::Span;
 use libjs_rust::api::{
@@ -705,7 +707,8 @@ pub(crate) fn js_value_of_json_nodes(
     nodes: &[JsonNode<'_>],
     prototype: Option<Gc<Object>>,
 ) -> Value {
-    json_value_to_js_value(vm, realm, &mut nodes.iter(), prototype)
+    // NB: The value is one that a test or the WebDriver client sent.
+    json_value_to_js_value(vm, realm, &mut nodes.iter(), prototype).must()
 }
 
 /// A JSON value that C++ lends converted to a JS value in the realm, whose objects have the prototype, given the nodes
@@ -715,17 +718,17 @@ fn json_value_to_js_value(
     realm: Gc<Realm>,
     nodes: &mut core::slice::Iter<'_, JsonNode<'_>>,
     prototype: Option<Gc<Object>>,
-) -> Value {
+) -> ThrowCompletionOr<Value> {
     let node = nodes.next().expect("C++ lends every item");
-    match node.kind {
+    Ok(match node.kind {
         NODE_NULL => Value::NULL,
         NODE_BOOLEAN => Value::from_bool(node.boolean),
         NODE_NUMBER | NODE_INTEGER => Value::from_f64(node.number),
-        NODE_STRING => Value::from_string(PrimitiveString::create(vm, utf16_string_of_utf8(node.string))),
+        NODE_STRING => Value::from_string(PrimitiveString::create(vm, utf16_string_of_utf8(node.string))?),
         NODE_ARRAY => {
             let array = Array::create(vm, realm, 0, None).expect("ArrayCreate(0) does not throw");
             for index in 0..node.length {
-                let item = json_value_to_js_value(vm, realm, nodes, prototype);
+                let item = json_value_to_js_value(vm, realm, nodes, prototype)?;
                 array
                     .upcast::<Object>()
                     .create_data_property_or_throw(vm, &PropertyKey::from_number(u64::from(index)), item)
@@ -739,14 +742,14 @@ fn json_value_to_js_value(
             for _ in 0..node.length {
                 let key = nodes.as_slice().first().expect("C++ lends every property").key;
                 let key = PropertyKey::from_utf16_string(&utf16_string_of_utf8(key));
-                let value = json_value_to_js_value(vm, realm, nodes, prototype);
+                let value = json_value_to_js_value(vm, realm, nodes, prototype)?;
                 object
                     .create_data_property_or_throw(vm, &key, value)
                     .expect("CreateDataPropertyOrThrow does not throw on a new ordinary object");
             }
             Value::from_object(object)
         }
-    }
+    })
 }
 
 /// JSON deserializes each argument of a script, which C++ lends as an array, as the extraction of the script
@@ -772,7 +775,12 @@ pub extern "C" fn web_webdriver_json_deserialize_script_arguments(
         // 5. Let arguments be the result of calling the JSON deserialize algorithm with arguments args.
         let arguments = MarkedVec::with_capacity(vm, arguments_node.length as usize);
         for _ in 0..arguments_node.length {
-            let argument = json_value_to_js_value(vm, realm, &mut nodes, Some(realm.intrinsics().object_prototype(vm)));
+            let Ok(argument) =
+                json_value_to_js_value(vm, realm, &mut nodes, Some(realm.intrinsics().object_prototype(vm)))
+            else {
+                let _ = session.fail(ErrorCode::InvalidArgument, "An argument has a string that is too long");
+                return core::ptr::null_mut();
+            };
             let Ok(deserialized) = session.json_deserialize(realm, argument) else {
                 return core::ptr::null_mut();
             };

@@ -178,7 +178,7 @@ impl FunctionObject {
             }
         }
 
-        PrimitiveString::create(vm, name)
+        PrimitiveString::create_from_affixed_name(vm, name)
     }
 
     // 10.2.9 SetFunctionName ( F, name [ , prefix ] ), https://tc39.es/ecma262/#sec-setfunctionname

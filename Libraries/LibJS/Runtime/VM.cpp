@@ -319,7 +319,7 @@ GC::Ref<Symbol> VM::well_known_symbol(WellKnownSymbol symbol) const
 PrimitiveString& VM::empty_string()
 {
     // The runtime hands out the one empty string it keeps.
-    return cell_ref_from_abi<PrimitiveString>(js_string_create_from_utf16_view(vm_abi(*this), utf16_view_to_abi(Utf16View {})));
+    return cell_ref_from_abi<PrimitiveString>(js_string_empty(vm_abi(*this)));
 }
 
 Realm& VM::empty_realm()

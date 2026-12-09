@@ -65,7 +65,7 @@ impl Now {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Temporal.Now")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Temporal.Now")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -86,7 +86,7 @@ impl Now {
     fn time_zone_id(vm: &Vm) -> ThrowCompletionOr<Value> {
         // 1. Return SystemTimeZoneIdentifier().
         let time_zone = system_time_zone_identifier();
-        Ok(Value::from_string(PrimitiveString::create(vm, time_zone)))
+        Ok(Value::from_string(PrimitiveString::create(vm, time_zone)?))
     }
 
     // 2.2.2 Temporal.Now.instant ( ), https://tc39.es/proposal-temporal/#sec-temporal.now.instant

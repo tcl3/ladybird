@@ -341,7 +341,13 @@ fn resolve_database_info_list_promise(vm: &Vm, realm: Gc<Realm>, promise: WebIdl
     for (result_index, db) in (0u64..).zip(databases) {
         // NB: Step 4.3.1 runs in the backend.
         let version = db.version;
-        let name = remote::string_from(&db.name);
+        let name = match PrimitiveString::create(vm, remote::string_from(&db.name)) {
+            Ok(name) => name,
+            Err(error) => {
+                reject_promise(vm, promise, error.value());
+                return;
+            }
+        };
 
         // 4.3.2. Let info be a new IDBDatabaseInfo dictionary.
         let info = Object::create(vm, realm, Some(realm.intrinsics().object_prototype(vm)));
@@ -349,7 +355,7 @@ fn resolve_database_info_list_promise(vm: &Vm, realm: Gc<Realm>, promise: WebIdl
         info.create_data_property(
             vm,
             &PropertyKey::from_utf8("name"),
-            Value::from_string(PrimitiveString::create(vm, name)),
+            Value::from_string(name),
             None,
             None,
         )

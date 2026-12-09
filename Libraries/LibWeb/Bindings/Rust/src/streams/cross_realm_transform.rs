@@ -102,7 +102,7 @@ fn pack_and_post_message(cx: &CallContext, port: Ref<MessagePort>, r#type: &str,
     let message = Object::create(vm, cx.realm(), None);
 
     // 2. Perform ! CreateDataProperty(message, "type", type).
-    let r#type = Value::from_string(PrimitiveString::create_from_ascii(vm, r#type.as_bytes()));
+    let r#type = Value::from_string(PrimitiveString::create_from_ascii(vm, r#type.as_bytes())?);
     message
         .create_data_property(vm, &vm.names.type_, r#type, None, None)
         .must();

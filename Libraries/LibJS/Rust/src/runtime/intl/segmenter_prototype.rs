@@ -58,7 +58,7 @@ impl SegmenterPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.Segmenter")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.Segmenter")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -104,7 +104,7 @@ impl SegmenterPrototype {
             .create_data_property_or_throw(
                 vm,
                 &names.locale,
-                Value::from_string(PrimitiveString::create(vm, segmenter.locale())),
+                Value::from_string(PrimitiveString::create(vm, segmenter.locale())?),
             )
             .must();
         options
@@ -114,7 +114,7 @@ impl SegmenterPrototype {
                 Value::from_string(PrimitiveString::create_from_utf8(
                     vm,
                     segmenter.segmenter_granularity_string(),
-                )),
+                )?),
             )
             .must();
 

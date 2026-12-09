@@ -6,7 +6,6 @@
 
 //! %Temporal.PlainTime.prototype%.
 
-use ak::Utf16String;
 use libgc_api::Trace;
 
 use crate::gc::class::{GcCell, define_cell};
@@ -57,8 +56,8 @@ fn typed_this_plain_time(vm: &Vm) -> ThrowCompletionOr<Gc<PlainTime>> {
     typed_this_object::<PlainTime>(vm, "Temporal.PlainTime")
 }
 
-fn string_value(vm: &Vm, string: &str) -> Value {
-    Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(string)))
+fn string_value(vm: &Vm, string: &str) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, string)?))
 }
 
 impl PlainTimePrototype {
@@ -81,7 +80,7 @@ impl PlainTimePrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Temporal.PlainTime")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Temporal.PlainTime")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -463,10 +462,7 @@ impl PlainTimePrototype {
         );
 
         // 12. Return TimeRecordToString(roundResult, precision.[[Precision]]).
-        Ok(string_value(
-            vm,
-            &time_record_to_string(&round_result, precision.precision),
-        ))
+        string_value(vm, &time_record_to_string(&round_result, precision.precision))
     }
 
     // 4.3.17 Temporal.PlainTime.prototype.toLocaleString ( [ locales [ , options ] ] ), https://tc39.es/proposal-temporal/#sec-temporal.plaintime.prototype.tolocalestring
@@ -494,7 +490,7 @@ impl PlainTimePrototype {
 
         // 4. Return ? FormatDateTime(dateFormat, plainTime).
         let formatted = format_date_time(vm, &date_format, &FormattableDateTime::PlainTime(plain_time))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 4.3.18 Temporal.PlainTime.prototype.toJSON ( ), https://tc39.es/proposal-temporal/#sec-temporal.plaintime.prototype.tojson
@@ -504,10 +500,7 @@ impl PlainTimePrototype {
         let plain_time = typed_this_plain_time(vm)?;
 
         // 3. Return TimeRecordToString(plainTime.[[Time]], AUTO).
-        Ok(string_value(
-            vm,
-            &time_record_to_string(&plain_time.time(), SecondsPrecision::Auto),
-        ))
+        string_value(vm, &time_record_to_string(&plain_time.time(), SecondsPrecision::Auto))
     }
 
     // 4.3.19 Temporal.PlainTime.prototype.valueOf ( ), https://tc39.es/proposal-temporal/#sec-temporal.plaintime.prototype.valueof

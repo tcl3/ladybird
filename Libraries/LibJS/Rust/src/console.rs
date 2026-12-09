@@ -22,6 +22,7 @@ use crate::layout::realm::Realm;
 use crate::layout::value::Value;
 use crate::runtime::abstract_operations::{call, length_of_array_like};
 use crate::runtime::array::Array;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Throw, ThrowCompletionOr};
 use crate::runtime::error_data::{ErrorData, ErrorDataCell};
 use crate::runtime::object::ShouldThrowExceptions;
@@ -81,16 +82,16 @@ define_cell!(Console, Other);
 const DEFAULT_LABEL: &str = "default";
 
 /// What Utf16String::formatted() makes of a message with a label in it: the label between `before` and `after`.
-fn message_with_label(vm: &Vm, before: &str, label: &Utf16String, after: &str) -> Value {
+fn message_with_label(vm: &Vm, before: &str, label: &Utf16String, after: &str) -> ThrowCompletionOr<Value> {
     let (before, after) = (Utf16String::from_utf8(before), Utf16String::from_utf8(after));
-    Value::from_string(PrimitiveString::create(
+    Ok(Value::from_string(PrimitiveString::create(
         vm,
         concatenate(&[
             Utf16View::of_string(&before),
             Utf16View::of_string(label),
             Utf16View::of_string(&after),
         ]),
-    ))
+    )?))
 }
 
 impl Console {
@@ -163,7 +164,7 @@ impl Console {
                     first.as_string().utf16_string_view(),
                 ]);
                 // 2. Set data[0] to concat.
-                data.set(0, Value::from_string(PrimitiveString::create(vm, concat)));
+                data.set(0, Value::from_string(PrimitiveString::create(vm, concat)?));
             }
         }
 
@@ -474,7 +475,7 @@ impl Console {
         };
 
         // 4. Let concat be the concatenation of label, U+003A (:), U+0020 SPACE, and ToString(map[label]).
-        let concat = message_with_label(vm, "", &label, &format!(": {count}"));
+        let concat = message_with_label(vm, "", &label, &format!(": {count}"))?;
 
         // 5. Perform Logger("count", « concat »).
         let concat_as_vector = MarkedVec::new(vm);
@@ -504,7 +505,7 @@ impl Console {
         if !found {
             // 1. Let message be a string without any formatting specifiers indicating generically
             //    that the given label does not have an associated count.
-            let message = message_with_label(vm, "\"", &label, "\" doesn't have a count");
+            let message = message_with_label(vm, "\"", &label, "\" doesn't have a count")?;
             // 2. Perform Logger("countReset", « message »);
             let message_as_vector = MarkedVec::new(vm);
             message_as_vector.push(message);
@@ -606,7 +607,7 @@ impl Console {
     fn print_timer_warning(&self, vm: &Vm, before: &str, label: &Utf16String, after: &str) -> ThrowCompletionOr<()> {
         if let Some(client) = self.client.get() {
             let message_as_vector = MarkedVec::new(vm);
-            message_as_vector.push(message_with_label(vm, before, label, after));
+            message_as_vector.push(message_with_label(vm, before, label, after)?);
             client.printer(vm, LogLevel::Warn, PrinterArguments::Values(message_as_vector))?;
         }
         Ok(())
@@ -651,7 +652,7 @@ impl Console {
         let duration = human_readable_time(start_time.elapsed());
 
         // 4. Let concat be the concatenation of label, U+003A (:), U+0020 SPACE, and duration.
-        let concat = message_with_label(vm, "", &label, &format!(": {duration}"));
+        let concat = message_with_label(vm, "", &label, &format!(": {duration}"))?;
 
         // 5. Prepend concat to data.
         let data = MarkedVec::with_capacity(vm, vm.argument_count());
@@ -691,7 +692,7 @@ impl Console {
         let duration = human_readable_time(start_time.elapsed());
 
         // 5. Let concat be the concatenation of label, U+003A (:), U+0020 SPACE, and duration.
-        let concat = message_with_label(vm, "", &label, &format!(": {duration}"));
+        let concat = message_with_label(vm, "", &label, &format!(": {duration}"))?;
 
         // 6. Perform Printer("timeEnd", « concat »).
         if let Some(client) = self.client.get() {
@@ -1241,27 +1242,28 @@ impl ConsoleClient {
                 let css_style = current.to_utf16_string(vm)?;
                 self.add_css_style_to_current_message(Utf16View::of_string(&css_style));
             }
-            converted = Some(Value::from_string(PrimitiveString::create(vm, Utf16String::default())));
+            converted = Some(Value::from_string(vm.empty_string()));
         }
 
         // 7. If any of the previous steps set converted, replace specifier in target with converted.
         if let Some(converted) = converted {
             let converted_string = converted.to_utf16_string(vm)?;
             let target_view = Utf16View::of_string(&target);
-            let replaced = concatenate(&[
+            let replaced = crate::utf16::checked_concatenate(&[
                 target_view.substring_view(0, specifier_index),
                 Utf16View::of_string(&converted_string),
                 target_view.substring_view(
                     specifier_index + 2,
                     target_view.length_in_code_units() - specifier_index - 2,
                 ),
-            ]);
+            ])
+            .or_throw(vm)?;
             target = replaced;
         }
 
         // 7. Let result be a list containing target together with the elements of args starting from the third onward.
         let result = MarkedVec::with_capacity(vm, args.len() - 1);
-        result.push(Value::from_string(PrimitiveString::create(vm, target)));
+        result.push(Value::from_string(PrimitiveString::create(vm, target)?));
         for i in 2..args.len() {
             result.push(args.get(i).expect("the index is in bounds"));
         }
@@ -1274,7 +1276,7 @@ impl ConsoleClient {
         let values = MarkedVec::new(vm);
         values.push(value);
         let formatted = self.generically_format_values(vm, &values)?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     pub fn generically_format_values(&self, vm: &Vm, values: &MarkedVec<'_, Value>) -> ThrowCompletionOr<Utf16String> {

@@ -496,7 +496,7 @@ pub(crate) fn reflected_getter<const NUMBER: usize>(vm: &Vm) -> ThrowCompletionO
         ReflectedType::String | ReflectedType::StringTreatingNullAsEmpty => {
             // SAFETY: The node is a live element, and the bindings run on the main thread.
             let value = unsafe { dom_bindings::reflected_attribute(element, content_attribute) };
-            Value::from_string(PrimitiveString::create(vm, value))
+            Value::from_string(PrimitiveString::create(vm, value)?)
         }
         // If a reflected IDL attribute has the type USVString:
         // 1. Let element be the result of running this's get the element.
@@ -506,7 +506,10 @@ pub(crate) fn reflected_getter<const NUMBER: usize>(vm: &Vm) -> ThrowCompletionO
         ReflectedType::UsvString => {
             // SAFETY: The node is a live element, and the bindings run on the main thread.
             let value = unsafe { dom_bindings::reflected_attribute(element, content_attribute) };
-            Value::from_string(PrimitiveString::create(vm, UsvString::from_utf16_string(&value).into()))
+            Value::from_string(PrimitiveString::create(
+                vm,
+                UsvString::from_utf16_string(&value).into(),
+            )?)
         }
         // If a reflected IDL attribute has the type USVString, optionally treated as a URL:
         ReflectedType::Url => {
@@ -528,7 +531,7 @@ pub(crate) fn reflected_getter<const NUMBER: usize>(vm: &Vm) -> ThrowCompletionO
                     Some(UsvString::from_utf16_string(&value.to_utf16_string()).into())
                 })
             };
-            Value::from_string(PrimitiveString::create(vm, value.unwrap_or_default()))
+            Value::from_string(PrimitiveString::create(vm, value.unwrap_or_default())?)
         }
         // If a reflected IDL attribute has the type DOMString?:
         // 1. Let element be the result of running this's get the element.
@@ -546,9 +549,10 @@ pub(crate) fn reflected_getter<const NUMBER: usize>(vm: &Vm) -> ThrowCompletionO
                     value.map(|value| value.to_utf16_string())
                 })
             };
-            value.map_or(Value::NULL, |value| {
-                Value::from_string(PrimitiveString::create(vm, value))
-            })
+            match value {
+                Some(value) => Value::from_string(PrimitiveString::create(vm, value)?),
+                None => Value::NULL,
+            }
         }
         // If a reflected IDL attribute has the type boolean:
         // 1. Let contentAttributeValue be the result of running this's get the content attribute.
@@ -884,7 +888,7 @@ fn element_internals_reflected_getter<const NUMBER: usize>(vm: &Vm) -> ThrowComp
     }
     // SAFETY: LibWeb hands over a reference to a live string.
     let value = unsafe { Utf16String::from_raw_owned(value) };
-    Ok(Value::from_string(PrimitiveString::create(vm, value)))
+    Ok(Value::from_string(PrimitiveString::create(vm, value)?))
 }
 
 /// The setter of the reflected attribute of the number, an attribute of ElementInternals, whose reflected target is the
@@ -1166,7 +1170,7 @@ fn keyword_to_js(vm: &Vm, keyword: &'static str) -> Value {
         let string = unsafe { Utf16FlyString::from_raw_owned(raw) };
         return Value::from_string(PrimitiveString::create_from_fly_string(vm, &string));
     }
-    Value::from_string(PrimitiveString::create_from_ascii(vm, keyword.as_bytes()))
+    Value::from_string(PrimitiveString::create_from_static(vm, keyword))
 }
 
 /// Whether the string is an ASCII case-insensitive match for an ASCII keyword,

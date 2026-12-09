@@ -34,6 +34,7 @@ use crate::runtime::arguments_object::ArgumentsObject;
 use crate::runtime::big_int::SignedBigInteger;
 use crate::runtime::bound_function::BoundFunction;
 use crate::runtime::canonical_index::{CanonicalIndex, CanonicalIndexType};
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Completion, Must, Throw, ThrowCompletionOr, r#await};
 use crate::runtime::cyclic_module::CyclicModule;
 use crate::runtime::declarative_environment::DeclarativeEnvironment;
@@ -1942,7 +1943,7 @@ pub fn get_substitution(
     )?;
 
     // 6. Return result.
-    Ok(result.to_utf16_string())
+    result.to_utf16_string().or_throw(vm)
 }
 
 /// The captures GetSubstitution reads, as values or where they are in the string.
@@ -2842,9 +2843,9 @@ pub fn get_option(
             OptionDefault::Empty => Ok(Value::UNDEFINED),
             OptionDefault::Boolean(default) => Ok(Value::from_bool(default)),
             OptionDefault::Number(default) => Ok(Value::from_f64(default)),
-            OptionDefault::String(default) => {
-                Ok(Value::from_string(PrimitiveString::create_from_utf16_view(vm, default)))
-            }
+            OptionDefault::String(default) => Ok(Value::from_string(PrimitiveString::create_from_utf16_view(
+                vm, default,
+            )?)),
         };
     }
 
@@ -2873,7 +2874,7 @@ pub fn get_option(
             }
         }
 
-        value = Value::from_string(PrimitiveString::create(vm, value_string));
+        value = Value::from_string(PrimitiveString::create(vm, value_string)?);
     }
 
     // 6. Return value.

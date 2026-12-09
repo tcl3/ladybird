@@ -19,6 +19,7 @@ use crate::runtime::array::{Holes, sort_indexed_properties};
 use crate::runtime::array_buffer::{ElementType, Order, clone_array_buffer};
 use crate::runtime::array_iterator::ArrayIterator;
 use crate::runtime::canonical_index::{CanonicalIndex, CanonicalIndexType};
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::{AkDouble, ErrorType};
@@ -1537,8 +1538,8 @@ impl TypedArrayPrototype {
         // 9. Return R.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            builder.to_utf16_string(),
-        )))
+            builder.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 23.2.3.19 %TypedArray%.prototype.keys ( ), https://tc39.es/ecma262/#sec-%typedarray%.prototype.keys
@@ -2412,8 +2413,8 @@ impl TypedArrayPrototype {
         // 7. Return R.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            builder.to_utf16_string(),
-        )))
+            builder.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 23.2.3.32 %TypedArray%.prototype.toReversed ( ), https://tc39.es/ecma262/#sec-%typedarray%.prototype.toreversed

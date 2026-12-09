@@ -53,7 +53,7 @@ pub(crate) struct Memory {
 impl Wrappable for Memory {}
 
 fn detach_key(vm: &Vm) -> Value {
-    Value::from_string(PrimitiveString::create_from_utf8(vm, "WebAssembly.Memory"))
+    Value::from_string(PrimitiveString::create_from_static(vm, "WebAssembly.Memory"))
 }
 
 impl Memory {

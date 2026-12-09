@@ -130,7 +130,7 @@ impl ErrorConstructor {
             error.create_non_enumerable_data_property_or_throw(
                 vm,
                 &vm.names.message,
-                Value::from_string(PrimitiveString::create(vm, msg)),
+                Value::from_string(PrimitiveString::create(vm, msg)?),
             );
         }
 
@@ -174,7 +174,7 @@ impl ErrorConstructor {
 
         let error_data = ErrorData::new_skipping(vm, skipped_frames);
         let stack = if error_data.has_stack() {
-            Value::from_string(PrimitiveString::create(vm, stack_string_of(vm, &object, &error_data)?))
+            Value::from_string(PrimitiveString::create(vm, stack_string_of(vm, &object, &error_data)?)?)
         } else {
             Value::UNDEFINED
         };
@@ -289,7 +289,7 @@ macro_rules! define_native_error_constructors {
                         error.create_non_enumerable_data_property_or_throw(
                             vm,
                             &vm.names.message,
-                            Value::from_string(PrimitiveString::create(vm, msg)),
+                            Value::from_string(PrimitiveString::create(vm, msg)?),
                         );
                     }
 

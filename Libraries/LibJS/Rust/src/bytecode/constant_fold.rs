@@ -381,10 +381,17 @@ pub(super) fn try_constant_fold_binary<G: ConstantPool>(
             if matches!(lhs_const, ConstantValue::String(_)) || matches!(rhs_const, ConstantValue::String(_)) {
                 let a = constant_to_string(lhs_const)?;
                 let b = constant_to_string(rhs_const)?;
+                // NB: A constant is no longer than a string can be. The concatenation of longer ones throws when it
+                //     runs.
+                let length =
+                    Utf16View::of_string(&a).length_in_code_units() + Utf16View::of_string(&b).length_in_code_units();
+                if length > crate::utf16::MAX_STRING_LENGTH {
+                    return None;
+                }
                 let mut result = Utf16StringBuilder::new();
                 result.append(Utf16View::of_string(&a));
                 result.append(Utf16View::of_string(&b));
-                return Some(generator.add_constant_string(result.to_utf16_string()));
+                return Some(generator.add_constant_string(result.to_utf16_string().expect("the length was checked")));
             }
             // Numeric addition: both operands coerced to number
             let a = constant_to_number(lhs_const)?;

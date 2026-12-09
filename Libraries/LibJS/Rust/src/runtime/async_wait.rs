@@ -238,7 +238,7 @@ impl Vm {
         let immediate = buffer.atomic_wait_async(byte_index, expected, element_size, timeout == 0.0, &waiter);
         let value = if let Some(result) = immediate {
             self.async_waits().borrow_mut(self).retain(|wait| wait.id != id);
-            Value::from_string(PrimitiveString::create_from_utf8(
+            Value::from_string(PrimitiveString::create_from_static(
                 self,
                 if result == AtomicWaitResult::NotEqual {
                     "not-equal"
@@ -299,7 +299,7 @@ impl Vm {
         {
             hooks.cancel_timeout(self, wait.realm, timer);
         }
-        let result = PrimitiveString::create_from_utf8(
+        let result = PrimitiveString::create_from_static(
             self,
             if wait.result == Some(AtomicWaitResult::Woken) {
                 "ok"

@@ -443,7 +443,8 @@ fn print_temporal_calendar(
     seen_objects: &mut SeenObjects<'_>,
 ) -> io::Result<()> {
     js_out(print_context, "\n  calendar: ")?;
-    let calendar = PrimitiveString::create(print_context.vm, calendar);
+    // NB: The string is the identifier of a calendar.
+    let calendar = PrimitiveString::create(print_context.vm, calendar).must();
     print_value(print_context, Value::from_string(calendar), seen_objects)
 }
 
@@ -551,7 +552,8 @@ fn print_temporal_zoned_date_time(
         seen_objects,
     )?;
     js_out(print_context, "\n  timeZone: ")?;
-    let time_zone = PrimitiveString::create(print_context.vm, zoned_date_time.time_zone());
+    // NB: The string is the identifier of a time zone.
+    let time_zone = PrimitiveString::create(print_context.vm, zoned_date_time.time_zone()).must();
     print_value(print_context, Value::from_string(time_zone), seen_objects)?;
     print_temporal_calendar(print_context, zoned_date_time.calendar(), seen_objects)
 }
@@ -622,7 +624,8 @@ fn print_string_property(
     seen_objects: &mut SeenObjects<'_>,
 ) -> io::Result<()> {
     js_out(print_context, name)?;
-    let value = Value::from_string(PrimitiveString::create(print_context.vm, string));
+    // NB: The string is a property of an Intl object, which is an identifier or was a string before.
+    let value = Value::from_string(PrimitiveString::create(print_context.vm, string).must());
     print_value(print_context, value, seen_objects)
 }
 
@@ -865,7 +868,7 @@ fn print_regexp_object(print_context: &mut PrintContext<'_>, regexp_object: Gc<R
     js_out(print_context, " \x1b[34;1m/")?;
     js_out_utf16_argument(
         print_context,
-        Utf16View::of_string(&regexp_object.escape_regexp_pattern()),
+        Utf16View::of_string(&regexp_object.escape_regexp_pattern().unwrap_or_default()),
     )?;
     js_out(print_context, "/")?;
     js_out_utf16_argument(print_context, Utf16View::of_string(&regexp_object.flags()))?;

@@ -7,6 +7,7 @@
 //! JSON, https://infra.spec.whatwg.org/#json
 
 use core::ffi::c_void;
+use libjs_rust::api::ThrowCompletionOr;
 
 use ak::{Span, Utf16FlyString, Utf16String};
 use libjs_rust::api::{Array, Gc, Object, PrimitiveString, PropertyKey, Realm, Value, Vm, call, utf16_from_wtf8};
@@ -92,14 +93,14 @@ fn convert_an_infra_value_to_a_json_compatible_javascript_value(
     vm: &Vm,
     realm: Gc<Realm>,
     nodes: &mut core::slice::Iter<'_, InfraJSONNode<'_>>,
-) -> Value {
+) -> ThrowCompletionOr<Value> {
     let value = nodes.next().expect("C++ lends every item");
-    match value.kind {
+    Ok(match value.kind {
         // 1. If value is a string, boolean, number, or null, then return value.
         NODE_NULL => Value::NULL,
         NODE_BOOLEAN => Value::from_bool(value.boolean),
         NODE_NUMBER => Value::from_f64(f64::from(value.number)),
-        NODE_STRING => Value::from_string(PrimitiveString::create(vm, utf16_string_of_utf8(value.string))),
+        NODE_STRING => Value::from_string(PrimitiveString::create(vm, utf16_string_of_utf8(value.string))?),
 
         // 2. If value is a list, then:
         NODE_LIST => {
@@ -111,7 +112,8 @@ fn convert_an_infra_value_to_a_json_compatible_javascript_value(
             for index in 0..value.number {
                 // 1. Let listItemJSValue be the result of converting an Infra value to a JSON-compatible JavaScript
                 //    value, given listItem.
-                let list_item_js_value = convert_an_infra_value_to_a_json_compatible_javascript_value(vm, realm, nodes);
+                let list_item_js_value =
+                    convert_an_infra_value_to_a_json_compatible_javascript_value(vm, realm, nodes)?;
 
                 // 2. Perform ! CreateDataPropertyOrThrow(jsValue, ! ToString(i), listItemJSValue).
                 js_value
@@ -140,7 +142,8 @@ fn convert_an_infra_value_to_a_json_compatible_javascript_value(
 
                 // 2. Let mapValueJSValue be the result of converting an Infra value to a JSON-compatible JavaScript
                 //    value, given mapValue.
-                let map_value_js_value = convert_an_infra_value_to_a_json_compatible_javascript_value(vm, realm, nodes);
+                let map_value_js_value =
+                    convert_an_infra_value_to_a_json_compatible_javascript_value(vm, realm, nodes)?;
 
                 // 3. Perform ! CreateDataPropertyOrThrow(jsValue, mapKey, mapValueJSValue).
                 let map_key = core::str::from_utf8(map_key.as_slice()).expect("AK strings are UTF-8");
@@ -156,22 +159,26 @@ fn convert_an_infra_value_to_a_json_compatible_javascript_value(
             // 6. Return jsValue.
             Value::from_object(js_value)
         }
-    }
+    })
 }
 
 // https://infra.spec.whatwg.org/#serialize-an-infra-value-to-a-json-string
 fn serialize_an_infra_value_to_a_json_string(vm: &Vm, realm: Gc<Realm>, nodes: &[InfraJSONNode<'_>]) -> String {
     // 1. Let jsValue be the result of converting an Infra value to a JSON-compatible JavaScript value, given value.
-    let js_value = convert_an_infra_value_to_a_json_compatible_javascript_value(vm, realm, &mut nodes.iter());
+    // AD-HOC: A value with a string that is too long has no JSON string.
+    let Ok(js_value) = convert_an_infra_value_to_a_json_compatible_javascript_value(vm, realm, &mut nodes.iter())
+    else {
+        return String::new();
+    };
 
     // 2. Return ! Call(%JSON.stringify%, undefined, « jsValue »).
     // Spec Note: Since no additional arguments are passed to %JSON.stringify%, the resulting string will have no
     //            whitespace inserted.
-    // NB: Script can get in here through toJSON on a prototype, and the abort of that script is the one thing that stops
-    //     this. Whoever asked is about to be stopped as well, and nobody will look at the string.
+    // NB: Script can get in here through toJSON on a prototype, and the abort of that script stops this. Whoever asked
+    //     is about to be stopped as well, and nobody will look at the string. The one other thing that stops it is a
+    //     JSON string that would be too long for a string.
     let json_stringify = Value::from_object(realm.intrinsics().json_stringify_function().upcast::<Object>());
     let Ok(result) = call(vm, json_stringify, Value::UNDEFINED, &[js_value]) else {
-        assert!(vm.interrupt_requested());
         return String::new();
     };
     assert!(result.is_string());

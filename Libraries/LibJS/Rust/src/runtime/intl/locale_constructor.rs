@@ -13,6 +13,7 @@ use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::runtime::abstract_operations::{OptionDefault, OptionType, get_option, ordinary_create_from_constructor_of};
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -218,7 +219,7 @@ fn update_language_id(vm: &Vm, tag: Utf16View<'_>, options: &Object) -> ThrowCom
     new_tag.private_use_extensions = private_use_extensions;
 
     // 16. Return newTag.
-    Ok(new_tag.to_utf16_string())
+    new_tag.to_utf16_string().or_throw(vm)
 }
 
 fn option_field_from_key<'a>(value: &'a mut LocaleOptionsAndKeys, key: &str) -> &'a mut Option<Utf16String> {
@@ -333,7 +334,7 @@ fn make_locale_record(
 
     // 5. Let locale be the String value that is tag with any Unicode locale extension sequences removed.
     locale_id.remove_locale_extensions();
-    let locale = locale_id.to_utf16_string();
+    let locale = locale_id.to_utf16_string().or_throw(vm)?;
 
     // 6. If attributes is not empty or keywords is not empty, then
     if !attributes.is_empty() || !keywords.is_empty() {

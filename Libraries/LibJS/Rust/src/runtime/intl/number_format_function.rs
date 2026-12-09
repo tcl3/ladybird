@@ -98,6 +98,6 @@ impl NumberFormatFunction {
 
         // 5. Return ? FormatNumeric(nf, x).
         let formatted = format_numeric(&number_format, &mathematical_value);
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 }

@@ -12,45 +12,21 @@ use core::mem::ManuallyDrop;
 use ak::Utf16FlyString;
 
 use crate::embedding::abi_types::{
-    JSOwnedUtf16String, JSPrimitiveString, JSUtf16View, cell_from_abi, cell_into_abi, owned_utf16_string_from_abi,
-    vm_from_abi,
+    JSOwnedUtf16String, JSPrimitiveString, JSUtf16View, cell_from_abi, cell_into_abi, vm_from_abi,
 };
 use crate::layout::host_class::JSVM;
 use crate::runtime::primitive_string::PrimitiveString;
 
-/// A string of the code units `string` views, which are copied. Call on the VM's thread.
+/// The empty string of the VM. Call on the VM's thread.
 ///
 /// # Safety
 ///
-/// `vm` must be the embedder's VM, and `string` a view of code units that stay unchanged during the call.
+/// `vm` must be the embedder's VM.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn js_string_create_from_utf16_view(
-    vm: *mut JSVM,
-    string: JSUtf16View,
-) -> *mut JSPrimitiveString {
+pub unsafe extern "C" fn js_string_empty(vm: *mut JSVM) -> *mut JSPrimitiveString {
     // SAFETY: The caller passes its VM.
     let vm = unsafe { vm_from_abi(vm) };
-    // SAFETY: The caller passes a view of code units that stay unchanged during the call.
-    cell_into_abi(PrimitiveString::create_from_utf16_view(vm, unsafe { string.as_view() }))
-}
-
-/// A string that adopts the storage of `string` without copying it, unless the string is short enough for the VM to
-/// share a cached one. Call on the VM's thread.
-///
-/// # Safety
-///
-/// `vm` must be the embedder's VM, and `string` an AK::Utf16String whose reference the caller gives up.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn js_string_create_from_owned_utf16_string(
-    vm: *mut JSVM,
-    string: JSOwnedUtf16String,
-) -> *mut JSPrimitiveString {
-    // SAFETY: The caller passes its VM.
-    let vm = unsafe { vm_from_abi(vm) };
-    // SAFETY: The caller gives up its reference to the string.
-    cell_into_abi(PrimitiveString::create(vm, unsafe {
-        owned_utf16_string_from_abi(string)
-    }))
+    cell_into_abi(vm.empty_string())
 }
 
 /// The string of an AK::Utf16FlyString, which the VM caches by the fly string's identity. The caller keeps its

@@ -7,7 +7,6 @@
 use core::cell::RefCell;
 use std::collections::HashSet;
 
-use ak::Utf16String;
 use libgc_api::Trace;
 
 use crate::bytecode::executable::StaticPropertyLookupCacheSite;
@@ -21,6 +20,7 @@ use crate::layout_forward::RawNativeFunctionPointer;
 use crate::runtime::abstract_operations::{call_function_object, construct, get_function_realm, length_of_array_like};
 use crate::runtime::array::{ARRAY_OBJECT_METHODS, Array, Holes, compare_array_elements, sort_indexed_properties};
 use crate::runtime::array_iterator::ArrayIterator;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::{AkDouble, ErrorType};
@@ -694,7 +694,7 @@ impl ArrayPrototype {
         // FWIW: engine262, a "100% spec compliant" ECMA-262 impl, aborts with "too much recursion".
         // Same applies to Array.prototype.toLocaleString().
         let Some(_unsee_object_guard) = see_object_unless_seen(this_object) else {
-            return Ok(Value::from_string(PrimitiveString::create(vm, Utf16String::default())));
+            return Ok(Value::from_string(vm.empty_string()));
         };
 
         // 2. Let length be ? LengthOfArrayLike(obj).
@@ -758,8 +758,8 @@ impl ArrayPrototype {
         // 8. Return result.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            builder.to_utf16_string(),
-        )))
+            builder.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 23.1.3.19 Array.prototype.keys ( ), https://tc39.es/ecma262/#sec-array.prototype.keys
@@ -1400,7 +1400,7 @@ impl ArrayPrototype {
         let this_object = vm.this_value().to_object(vm)?;
 
         let Some(_unsee_object_guard) = see_object_unless_seen(this_object) else {
-            return Ok(Value::from_string(PrimitiveString::create(vm, Utf16String::default())));
+            return Ok(Value::from_string(vm.empty_string()));
         };
 
         // 2. Let len be ? ToLength(? Get(array, "length")).
@@ -1438,10 +1438,10 @@ impl ArrayPrototype {
         }
 
         // 7. Return R.
-        Ok(Value::from_string(PrimitiveString::create(
+        Ok(Value::from_string(PrimitiveString::create_from_utf16_view(
             vm,
-            Utf16String::from_utf16(&builder),
-        )))
+            Utf16View::Utf16(&builder),
+        )?))
     }
 
     // 23.1.3.33 Array.prototype.toReversed ( ), https://tc39.es/ecma262/#sec-array.prototype.toreversed

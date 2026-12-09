@@ -15,6 +15,7 @@ use crate::interpreter::vm::Vm;
 use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -225,8 +226,8 @@ fn invalid_code<T>(vm: &Vm, code: Utf16View<'_>, option: &str) -> ThrowCompletio
     )
 }
 
-fn string_value(vm: &Vm, string: Utf16String) -> Value {
-    Value::from_string(PrimitiveString::create(vm, string))
+fn string_value(vm: &Vm, string: Utf16String) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create(vm, string)?))
 }
 
 // 12.5.1 CanonicalCodeForDisplayNames ( type, code ), https://tc39.es/ecma402/#sec-canonicalcodefordisplaynames
@@ -245,7 +246,7 @@ pub fn canonical_code_for_display_names(vm: &Vm, type_: Type, code: Utf16View<'_
 
         // c. Return ! CanonicalizeUnicodeLocaleId(code).
         let canonicalized_tag = canonicalize_unicode_locale_id(vm, code)?;
-        return Ok(string_value(vm, canonicalized_tag));
+        return string_value(vm, canonicalized_tag);
     }
 
     // 2. If type is "region", then
@@ -256,7 +257,7 @@ pub fn canonical_code_for_display_names(vm: &Vm, type_: Type, code: Utf16View<'_
         }
 
         // b. Return the ASCII-uppercase of code.
-        return Ok(string_value(vm, to_ascii_uppercase(code)));
+        return string_value(vm, to_ascii_uppercase(code));
     }
 
     // 3. If type is "script", then
@@ -277,7 +278,7 @@ pub fn canonical_code_for_display_names(vm: &Vm, type_: Type, code: Utf16View<'_
         let mut builder = crate::utf16::Utf16StringBuilder::new();
         builder.append(Utf16View::of_string(&first));
         builder.append(Utf16View::of_string(&rest));
-        return Ok(string_value(vm, builder.to_utf16_string()));
+        return string_value(vm, builder.to_utf16_string().or_throw(vm)?);
     }
 
     // 4. If type is "calendar", then
@@ -293,7 +294,7 @@ pub fn canonical_code_for_display_names(vm: &Vm, type_: Type, code: Utf16View<'_
         }
 
         // c. Return the ASCII-lowercase of code.
-        return Ok(string_value(vm, to_ascii_lowercase(code)));
+        return string_value(vm, to_ascii_lowercase(code));
     }
 
     // 5. If type is "dateTimeField", then
@@ -304,7 +305,7 @@ pub fn canonical_code_for_display_names(vm: &Vm, type_: Type, code: Utf16View<'_
         }
 
         // b. Return code.
-        return Ok(string_value(vm, code.to_utf16_string()));
+        return string_value(vm, code.to_utf16_string());
     }
 
     // 6. Assert: type is "currency".
@@ -316,7 +317,7 @@ pub fn canonical_code_for_display_names(vm: &Vm, type_: Type, code: Utf16View<'_
     }
 
     // 8. Return the ASCII-uppercase of code.
-    Ok(string_value(vm, to_ascii_uppercase(code)))
+    string_value(vm, to_ascii_uppercase(code))
 }
 
 // 12.5.2 IsValidDateTimeFieldCode ( field ), https://tc39.es/ecma402/#sec-isvaliddatetimefieldcode

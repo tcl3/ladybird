@@ -738,7 +738,7 @@ def write_rust_collection_declaration(
         # NB: The value of a string type is the JS string of the converted string, and that of an interface type is the
         #     object itself.
         if is_string_type(members.setlike.value_type.name):
-            converted_value = f"Ok(Value::from_string(libjs_rust::api::PrimitiveString::create(vm, {conversion}?)))"
+            converted_value = f"Ok(Value::from_string(libjs_rust::api::PrimitiveString::create(vm, {conversion}?)?))"
         else:
             converted_value = f"{conversion}?;\n            Ok(value)"
         out.write(

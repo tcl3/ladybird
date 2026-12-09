@@ -139,8 +139,8 @@ fn process_event_handler_for_event(vm: &Vm, event: NonNull<c_void>) -> ThrowComp
         Some(error_event) => {
             let (message, filename, lineno, colno, error) = error_event.error_information();
             let error_arguments = [
-                Value::from_string(PrimitiveString::create(vm, message)),
-                Value::from_string(PrimitiveString::create(vm, filename)),
+                Value::from_string(PrimitiveString::create(vm, message)?),
+                Value::from_string(PrimitiveString::create(vm, filename)?),
                 value_from_u32(lineno),
                 value_from_u32(colno),
                 error,

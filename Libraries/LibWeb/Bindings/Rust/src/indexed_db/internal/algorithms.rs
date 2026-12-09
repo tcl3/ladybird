@@ -724,7 +724,8 @@ pub(crate) fn convert_a_key_to_a_value(cx: &CallContext, key: &Key) -> Value {
 
         KeyType::String => {
             // Return an ECMAScript String value equal to value
-            Value::from_string(PrimitiveString::create(vm, key.value_as_string().clone()))
+            // NB: A key is converted from a value, so its string was a string before.
+            Value::from_string(PrimitiveString::create(vm, key.value_as_string().clone()).must())
         }
 
         KeyType::Date => {
@@ -2027,11 +2028,12 @@ pub(crate) fn create_a_request_to_retrieve_multiple_items_with_options(
 pub(crate) fn convert_a_key_path_to_a_value(cx: &CallContext, key_path: &KeyPath) -> Value {
     let vm = cx.vm();
     match key_path {
-        KeyPath::String(value) => Value::from_string(PrimitiveString::create(vm, value.clone())),
+        // NB: A key path is converted from strings.
+        KeyPath::String(value) => Value::from_string(PrimitiveString::create(vm, value.clone()).must()),
         KeyPath::Sequence(values) => {
             let list = MarkedVec::with_capacity(vm, values.len());
             for entry in values {
-                list.push(Value::from_string(PrimitiveString::create(vm, entry.clone())));
+                list.push(Value::from_string(PrimitiveString::create(vm, entry.clone()).must()));
             }
             Value::from_object(Array::create_from_list(vm, cx.realm(), &list))
         }
@@ -2064,18 +2066,16 @@ fn key_path_value_for_blob_or_file(cx: &CallContext, value: Value, identifier: &
         return Some(Value::from_f64(blob.raw_bytes().len() as f64));
     }
     if *identifier == Utf16String::from_utf8("type") {
-        return Some(Value::from_string(PrimitiveString::create(
-            cx.vm(),
-            blob.type_string().clone(),
-        )));
+        return Some(Value::from_string(
+            PrimitiveString::create(cx.vm(), blob.type_string().clone()).ok()?,
+        ));
     }
 
     if let AnyBlob::File(file) = blob {
         if *identifier == Utf16String::from_utf8("name") {
-            return Some(Value::from_string(PrimitiveString::create(
-                cx.vm(),
-                file.name_string().clone(),
-            )));
+            return Some(Value::from_string(
+                PrimitiveString::create(cx.vm(), file.name_string().clone()).ok()?,
+            ));
         }
         if *identifier == Utf16String::from_utf8("lastModified") {
             #[allow(

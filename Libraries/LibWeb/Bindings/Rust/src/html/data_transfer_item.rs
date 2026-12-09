@@ -8,10 +8,11 @@
 
 //! DataTransferItem, https://html.spec.whatwg.org/multipage/dnd.html#the-datatransferitem-interface
 
+use crate::bindings::interface::string_value_or_report;
 use core::cell::{self, Cell};
 
 use ak::Utf16String;
-use libjs_rust::api::{PrimitiveString, Trace, Value, Vm};
+use libjs_rust::api::{Trace, Vm};
 
 use super::data_transfer::DataTransfer;
 use super::drag_data_store::{DragDataStore, Mode};
@@ -104,7 +105,10 @@ impl DataTransferItem {
             TaskSource::Unspecified,
             (callback, data),
             |vm, (callback, data)| {
-                let data = Value::from_string(PrimitiveString::create(vm, data));
+                // AD-HOC: Data that is too long for a string is reported, and the callback is not invoked.
+                let Some(data) = string_value_or_report(vm, callback.callback_realm(), data) else {
+                    return;
+                };
                 // AD-HOC: The spec gives no exception behavior, which WebIDL requires for this callback.
                 //         Report exceptions.
                 callback.invoke_and_report(vm, &[data]);

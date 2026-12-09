@@ -100,7 +100,7 @@ impl AggregateErrorConstructor {
             aggregate_error.create_non_enumerable_data_property_or_throw(
                 vm,
                 &vm.names.message,
-                Value::from_string(PrimitiveString::create(vm, msg)),
+                Value::from_string(PrimitiveString::create(vm, msg)?),
             );
         }
 

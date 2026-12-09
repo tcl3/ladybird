@@ -14,6 +14,7 @@
 use core::cell::{Cell, RefCell};
 use core::ffi::c_void;
 use core::ptr::NonNull;
+use libjs_rust::api::string_of_utf8;
 use std::time::{Duration, Instant};
 
 use ak::Utf16String;
@@ -717,7 +718,7 @@ impl XMLHttpRequest {
         }
 
         // 3. Return the result of getting a text response for this.
-        Ok(UsvString::from_utf16_string(&self.text_response()))
+        Ok(UsvString::from_utf16_string(&self.text_response()?))
     }
 
     // https://xhr.spec.whatwg.org/#dom-xmlhttprequest-responsexml
@@ -774,11 +775,11 @@ impl XMLHttpRequest {
         if response_type == XMLHttpRequestResponseType::Empty || response_type == XMLHttpRequestResponseType::Text {
             // 1. If this’s state is not loading or done, then return the empty string.
             if self.state.get() != State::Loading && self.state.get() != State::Done {
-                return Ok(Value::from_string(PrimitiveString::create(vm, Utf16String::default())));
+                return Ok(Value::from_string(PrimitiveString::create(vm, Utf16String::default())?));
             }
 
             // 2. Return the result of getting a text response for this.
-            return Ok(Value::from_string(PrimitiveString::create(vm, self.text_response())));
+            return Ok(Value::from_string(PrimitiveString::create(vm, self.text_response()?)?));
         }
 
         // 2. If this’s state is not done, then return null.
@@ -919,10 +920,10 @@ impl XMLHttpRequest {
     }
 
     // https://xhr.spec.whatwg.org/#text-response
-    fn text_response(&self) -> Utf16String {
+    fn text_response(&self) -> WebIdlResult<Utf16String> {
         // 1. If xhr’s response’s body is null, then return the empty string.
         if !self.response.borrow().has_body() {
-            return Utf16String::default();
+            return Ok(Utf16String::default());
         }
 
         // 2. Let charset be the result of get a final encoding for xhr.
@@ -949,7 +950,7 @@ impl XMLHttpRequest {
 
         // 5. Return the result of running decode on xhr’s received bytes using fallback encoding charset.
         let (decoded, _, _) = charset.decode(&received_bytes);
-        Utf16String::from_utf8(&decoded)
+        Ok(string_of_utf8(&decoded)?)
     }
 
     // https://xhr.spec.whatwg.org/#document-response

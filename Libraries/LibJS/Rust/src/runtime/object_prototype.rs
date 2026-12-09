@@ -57,10 +57,10 @@ define_object_class!(ObjectPrototype, extends: [Object], methods: {
 const SHORT_TAG_LENGTH: usize = 23;
 
 /// Step 17 of Object.prototype.toString: the string-concatenation of "[object ", `tag`, and "]".
-fn object_to_string_with_tag(vm: &Vm, tag: Utf16View<'_>) -> Gc<PrimitiveString> {
+fn object_to_string_with_tag(vm: &Vm, tag: Utf16View<'_>) -> ThrowCompletionOr<Gc<PrimitiveString>> {
     // OPTIMIZATION: The VM has a cache for the extremely common "[object Object]" string.
     if tag == "Object" {
-        return vm.cached_strings().object_Object;
+        return Ok(vm.cached_strings().object_Object);
     }
     // OPTIMIZATION: The result for a short ASCII tag is made from its characters without building a string first.
     if let Utf16View::Ascii(tag_characters) = tag
@@ -302,7 +302,7 @@ impl ObjectPrototype {
         };
 
         // 17. Return the string-concatenation of "[object ", tag, and "]".
-        let string = object_to_string_with_tag(vm, tag);
+        let string = object_to_string_with_tag(vm, tag)?;
         special_property_cache::note_object_to_string(&object, to_string_tag, string);
         Ok(Value::from_string(string))
     }

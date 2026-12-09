@@ -54,7 +54,7 @@ impl SegmentIteratorPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Segmenter String Iterator")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Segmenter String Iterator")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 

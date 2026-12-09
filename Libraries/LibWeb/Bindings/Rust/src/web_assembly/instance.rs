@@ -177,7 +177,7 @@ pub(crate) fn read_the_imports(
     // 4. If importedStringModule is not null,
     if let Some(imported_string_module) = imported_string_module {
         // 4.1. Let exportsObject be the result of instantiate imported strings with module and importedStringModule
-        let exports_object = instantiate_imported_strings(vm, module, imported_string_module);
+        let exports_object = instantiate_imported_strings(vm, module, imported_string_module)?;
 
         // 4.2. Set builtinOrStringImports[importedStringModule] to exportsObject
         let imported_string_module = imported_string_module.to_utf8();

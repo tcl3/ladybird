@@ -320,8 +320,15 @@ pub fn parse_json_module(
 }
 
 // 16.2.1.8.5 CreateTextModule ( source ), https://tc39.es/proposal-import-text/#sec-create-text-module
-pub fn create_text_module(vm: &Vm, realm: Gc<Realm>, source: Utf16View<'_>, filename: String) -> Gc<SyntheticModule> {
+pub fn create_text_module(
+    vm: &Vm,
+    realm: Gc<Realm>,
+    source: Utf16View<'_>,
+    filename: String,
+) -> ThrowCompletionOr<Gc<SyntheticModule>> {
     // 1. Return CreateDefaultExportSyntheticModule(source).
-    let source = Value::from_string(PrimitiveString::create_from_utf16_view(vm, source));
-    SyntheticModule::create_default_export_synthetic_module(vm, realm, source, filename)
+    let source = Value::from_string(PrimitiveString::create_from_utf16_view(vm, source)?);
+    Ok(SyntheticModule::create_default_export_synthetic_module(
+        vm, realm, source, filename,
+    ))
 }

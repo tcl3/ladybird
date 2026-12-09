@@ -6,6 +6,7 @@
 
 //! The remote values and the script evaluation of WebDriver BiDi, https://w3c.github.io/webdriver-bidi/
 
+use crate::bindings::interface::string_value_or_report;
 use core::cell::Cell;
 use core::ffi::c_void;
 use core::ptr::NonNull;
@@ -1910,11 +1911,11 @@ impl<'a> Deserializer<'a> {
         self.fail(ErrorCode::InvalidArgument, message)
     }
 
-    fn string(&self, string: &[u8]) -> Value {
-        Value::from_string(PrimitiveString::create(
-            self.vm,
-            utf16_string_of_utf8(Span::new(string)),
-        ))
+    fn string(&self, string: &[u8]) -> Result<Value, Failed> {
+        match PrimitiveString::create(self.vm, utf16_string_of_utf8(Span::new(string))) {
+            Ok(string) => Ok(Value::from_string(string)),
+            Err(_) => Err(self.invalid_argument("a string is too long")),
+        }
     }
 
     /// https://w3c.github.io/webdriver-bidi/#deserialize-primitive-protocol-value
@@ -1944,7 +1945,7 @@ impl<'a> Deserializer<'a> {
             // -> type is the string "string"
             //    Return success with data value.
             b"string" => match value {
-                Some(Json::String(string)) => Ok(self.string(string)),
+                Some(Json::String(string)) => self.string(string),
                 _ => Err(self.invalid_argument("A string value must have a string value")),
             },
 
@@ -2077,7 +2078,7 @@ impl<'a> Deserializer<'a> {
             // 2. Let serialized key be serialized key-value[0].
             // 3. If serialized key is a string, let deserialized key be serialized key.
             let deserialized_key = if let Json::String(serialized_key) = serialized_key {
-                self.string(serialized_key)
+                self.string(serialized_key)?
             }
             // 4. Otherwise let deserialized key be result of trying to given deserialize local value with serialized
             //    key, realm and session.
@@ -2272,14 +2273,14 @@ impl<'a> Deserializer<'a> {
                 //    field.
                 let flags = match regexp.get("flags") {
                     None => Value::UNDEFINED,
-                    Some(Json::String(flags)) => self.string(flags),
+                    Some(Json::String(flags)) => self.string(flags)?,
                     Some(_) => return Err(self.invalid_argument("The flags of a regexp value must be a string")),
                 };
                 let flags = Root::new(vm, flags);
 
                 // 3. Let regex_result be Regexp(pattern, flags). If this throws exception, return error with error
                 //    code invalid argument.
-                let pattern = self.string(pattern);
+                let pattern = self.string(pattern)?;
                 let Ok(regex_result) = regexp_create(vm, pattern, flags.value()) else {
                     return Err(self.invalid_argument("The regexp value is not a valid regular expression"));
                 };
@@ -2502,11 +2503,19 @@ pub(crate) fn console_steps(
     let mut trace_stack = None;
     match arguments {
         ConsolePrinterArguments::Group(group) => {
-            args.push(Value::from_string(PrimitiveString::create(vm, group.label.clone())));
+            // AD-HOC: A label that is too long for a string is reported, and no log entry is emitted for it.
+            let Some(label) = string_value_or_report(vm, console.realm(), group.label.clone()) else {
+                return;
+            };
+            args.push(label);
         }
         ConsolePrinterArguments::Trace(trace) => {
             if !trace.label.is_empty() {
-                args.push(Value::from_string(PrimitiveString::create(vm, trace.label.clone())));
+                // AD-HOC: A label that is too long for a string is reported, and no log entry is emitted for it.
+                let Some(label) = string_value_or_report(vm, console.realm(), trace.label.clone()) else {
+                    return;
+                };
+                args.push(label);
             }
 
             let call_frames = trace

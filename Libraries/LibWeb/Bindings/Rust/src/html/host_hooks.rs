@@ -10,6 +10,7 @@
 //! agent calls.
 
 use ak::Utf16String;
+use libjs_rust::api::Must;
 use libjs_rust::api::{
     CompilationType, ErrorKind, Gc, Object, PrimitiveString, Realm, ThrowCompletionOr, Utf16View, Value, Vm,
 };
@@ -66,7 +67,8 @@ pub(crate) fn host_ensure_can_compile_strings(
 pub(crate) fn host_get_code_for_eval(vm: &Vm, argument: &Object) -> Option<Gc<PrimitiveString>> {
     // 1. If argument is a TrustedScript object, then return argument's data.
     if let Some(trusted_script) = implementation_if_wrapper::<TrustedScript>(Gc::from_ref(argument)) {
-        return Some(PrimitiveString::create(vm, trusted_script.data().clone()));
+        // NB: The data of a TrustedScript was a string before.
+        return Some(PrimitiveString::create(vm, trusted_script.data().clone()).must());
     }
 
     // 2. Otherwise, return no-code.

@@ -1243,7 +1243,7 @@ impl Deserializer<'_, '_, '_> {
 
         let decode_string = || -> WebIdlResult<Gc<PrimitiveString>> {
             let string = self.serialized.decode_utf16_string()?;
-            Ok(PrimitiveString::create(vm, string))
+            Ok(PrimitiveString::create(vm, string)?)
         };
 
         match tag {
@@ -1602,7 +1602,7 @@ impl Deserializer<'_, '_, '_> {
                     error.create_non_enumerable_data_property_or_throw(
                         vm,
                         &vm.names.cause,
-                        Value::from_string(PrimitiveString::create(vm, cause)),
+                        Value::from_string(PrimitiveString::create(vm, cause)?),
                     );
                 }
 

@@ -14,6 +14,7 @@ use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::runtime::array::Array;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::intl::locale::{
     Locale, calendars_of_locale, collations_of_locale, get_locale_variants, hour_cycles_of_locale,
@@ -45,12 +46,15 @@ fn typed_this_locale(vm: &Vm) -> ThrowCompletionOr<Gc<Locale>> {
     typed_this_object::<Locale>(vm, "Intl.Locale")
 }
 
-fn string_value(vm: &Vm, string: Utf16String) -> Value {
-    Value::from_string(PrimitiveString::create(vm, string))
+fn string_value(vm: &Vm, string: Utf16String) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create(vm, string)?))
 }
 
-fn optional_string_value(vm: &Vm, string: Option<Utf16String>) -> Value {
-    string.map_or(Value::UNDEFINED, |string| string_value(vm, string))
+fn optional_string_value(vm: &Vm, string: Option<Utf16String>) -> ThrowCompletionOr<Value> {
+    match string {
+        Some(string) => string_value(vm, string),
+        None => Ok(Value::UNDEFINED),
+    }
 }
 
 impl LocalePrototype {
@@ -91,7 +95,7 @@ impl LocalePrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.Locale")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.Locale")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -126,40 +130,40 @@ impl LocalePrototype {
         let locale_object = typed_this_locale(vm)?;
 
         // 3. Return GetLocaleBaseName(loc.[[Locale]]).
-        Ok(string_value(
+        string_value(
             vm,
-            locale_object.locale_id().language_id.to_utf16_string(),
-        ))
+            locale_object.locale_id().language_id.to_utf16_string().or_throw(vm)?,
+        )
     }
 
     // 15.3.3 get Intl.Locale.prototype.calendar, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.calendar
     fn calendar(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(optional_string_value(vm, locale_object.calendar()))
+        optional_string_value(vm, locale_object.calendar())
     }
 
     // 15.3.4 get Intl.Locale.prototype.caseFirst, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.caseFirst
     fn case_first(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(optional_string_value(vm, locale_object.case_first()))
+        optional_string_value(vm, locale_object.case_first())
     }
 
     // 15.3.5 get Intl.Locale.prototype.collation, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.collation
     fn collation(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(optional_string_value(vm, locale_object.collation()))
+        optional_string_value(vm, locale_object.collation())
     }
 
     // 15.3.6 get Intl.Locale.prototype.firstDayOfWeek, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.firstDayOfWeek
     fn first_day_of_week(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(optional_string_value(vm, locale_object.first_day_of_week()))
+        optional_string_value(vm, locale_object.first_day_of_week())
     }
 
     // 15.3.7 get Intl.Locale.prototype.hourCycle, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.hourCycle
     fn hour_cycle(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(optional_string_value(vm, locale_object.hour_cycle()))
+        optional_string_value(vm, locale_object.hour_cycle())
     }
 
     // 15.3.8 get Intl.Locale.prototype.language, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.language
@@ -174,7 +178,7 @@ impl LocalePrototype {
             .language_id
             .language
             .expect("the [[Locale]] of an Intl.Locale has a language");
-        Ok(string_value(vm, language))
+        string_value(vm, language)
     }
 
     // 15.3.9 Intl.Locale.prototype.maximize ( ), https://tc39.es/ecma402/#sec-Intl.Locale.prototype.maximize
@@ -212,7 +216,7 @@ impl LocalePrototype {
     // 15.3.11 get Intl.Locale.prototype.numberingSystem, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.numberingSystem
     fn numbering_system(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(optional_string_value(vm, locale_object.numbering_system()))
+        optional_string_value(vm, locale_object.numbering_system())
     }
 
     // 15.3.12 get Intl.Locale.prototype.numeric, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.numeric
@@ -232,7 +236,7 @@ impl LocalePrototype {
         let locale_object = typed_this_locale(vm)?;
 
         // 3. Return GetLocaleRegion(loc.[[Locale]]).
-        Ok(optional_string_value(vm, locale_object.locale_id().language_id.region))
+        optional_string_value(vm, locale_object.locale_id().language_id.region)
     }
 
     // 15.3.14 get Intl.Locale.prototype.script, https://tc39.es/ecma402/#sec-Intl.Locale.prototype.script
@@ -242,7 +246,7 @@ impl LocalePrototype {
         let locale_object = typed_this_locale(vm)?;
 
         // 3. Return GetLocaleScript(loc.[[Locale]]).
-        Ok(optional_string_value(vm, locale_object.locale_id().language_id.script))
+        optional_string_value(vm, locale_object.locale_id().language_id.script)
     }
 
     // 15.3.15 Intl.Locale.prototype.toString ( ), https://tc39.es/ecma402/#sec-Intl.Locale.prototype.toString
@@ -252,37 +256,37 @@ impl LocalePrototype {
         let locale_object = typed_this_locale(vm)?;
 
         // 3. Return loc.[[Locale]].
-        Ok(string_value(vm, locale_object.locale()))
+        string_value(vm, locale_object.locale())
     }
 
     // 15.3.16 Intl.Locale.prototype.getCalendars ( ), https://tc39.es/ecma402/#sec-Intl.Locale.prototype.getCalendars
     fn get_calendars(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(Value::from_object(calendars_of_locale(vm, &locale_object)))
+        Ok(Value::from_object(calendars_of_locale(vm, &locale_object)?))
     }
 
     // 15.3.17 Intl.Locale.prototype.getCollations ( ), https://tc39.es/ecma402/#sec-Intl.Locale.prototype.getCollations
     fn get_collations(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(Value::from_object(collations_of_locale(vm, &locale_object)))
+        Ok(Value::from_object(collations_of_locale(vm, &locale_object)?))
     }
 
     // 15.3.18 Intl.Locale.prototype.getHourCycles ( ), https://tc39.es/ecma402/#sec-Intl.Locale.prototype.getHourCycles
     fn get_hour_cycles(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(Value::from_object(hour_cycles_of_locale(vm, &locale_object)))
+        Ok(Value::from_object(hour_cycles_of_locale(vm, &locale_object)?))
     }
 
     // 15.3.19 Intl.Locale.prototype.getNumberingSystems ( ), https://tc39.es/ecma402/#sec-Intl.Locale.prototype.getNumberingSystems
     fn get_numbering_systems(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(Value::from_object(numbering_systems_of_locale(vm, &locale_object)))
+        Ok(Value::from_object(numbering_systems_of_locale(vm, &locale_object)?))
     }
 
     // 15.3.20 Intl.Locale.prototype.getTimeZones ( ), https://tc39.es/ecma402/#sec-Intl.Locale.prototype.getTimeZones
     fn get_time_zones(vm: &Vm) -> ThrowCompletionOr<Value> {
         let locale_object = typed_this_locale(vm)?;
-        Ok(time_zones_of_locale(vm, &locale_object))
+        time_zones_of_locale(vm, &locale_object)
     }
 
     // 15.3.21 Intl.Locale.prototype.getTextInfo ( ), https://tc39.es/ecma402/#sec-Intl.Locale.prototype.getTextInfo
@@ -298,7 +302,7 @@ impl LocalePrototype {
 
         // 4. Let dir be TextDirectionOfLocale(loc).
         let direction = text_direction_of_locale(&locale_object)
-            .map(|direction| Value::from_string(PrimitiveString::create_from_utf8(vm, direction)))
+            .map(|direction| Value::from_string(PrimitiveString::create_from_static(vm, direction)))
             .unwrap_or(Value::UNDEFINED);
 
         // 5. Perform ! CreateDataPropertyOrThrow(info, "direction", dir).
@@ -347,9 +351,6 @@ impl LocalePrototype {
         let locale_object = typed_this_locale(vm)?;
 
         // 3. Return GetLocaleVariants(loc.[[Locale]]).
-        Ok(optional_string_value(
-            vm,
-            get_locale_variants(&locale_object.locale_id()),
-        ))
+        optional_string_value(vm, get_locale_variants(&locale_object.locale_id()))
     }
 }

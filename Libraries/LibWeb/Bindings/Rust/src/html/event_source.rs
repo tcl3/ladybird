@@ -7,13 +7,15 @@
 
 //! EventSource, https://html.spec.whatwg.org/multipage/server-sent-events.html#the-eventsource-interface
 
+use crate::bindings::interface::{report_a_string_that_is_too_long, string_value_or_report};
 use core::cell::{Cell, OnceCell, RefCell};
 use core::ffi::c_void;
 use core::ptr::NonNull;
+use libjs_rust::api::string_of_utf8;
 use std::time::{Duration, Instant};
 
 use ak::Utf16String;
-use libjs_rust::api::{EmbedderCell, Gc, GcRefCell, GcWeak, MarkedVec, PrimitiveString, Realm, Trace, Value, Vm};
+use libjs_rust::api::{EmbedderCell, Gc, GcRefCell, GcWeak, MarkedVec, Realm, Trace, Vm};
 use liburl_rust::origin::Origin;
 use liburl_rust::url::ExcludeFragment;
 use liburl_rust::{BasicParseOptions, RustUrl, Url, basic_parse};
@@ -673,12 +675,26 @@ impl EventSource {
         } else {
             event_type.as_str()
         };
+        // AD-HOC: Data that is too long for a string is reported, and no event is dispatched for it. Reporting runs
+        //         script, so the buffers are emptied and let go of first.
+        let Ok(event_data) = string_of_utf8(data_buffer) else {
+            drop(last_event_id);
+            event_type.clear();
+            data.clear();
+            drop(event_type);
+            drop(data);
+            report_a_string_that_is_too_long(vm, this.realm);
+            return;
+        };
         let origin = this.final_url_origin.borrow();
         let origin = origin
             .as_ref()
             .expect("Interpreting the event stream follows its response");
+        let Some(event_data) = string_value_or_report(vm, this.realm, event_data) else {
+            return;
+        };
         let mut event_init = MessageEventInit::new(vm);
-        event_init.data = Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(data_buffer)));
+        event_init.data = event_data;
         event_init.last_event_id = Utf16String::from_utf8(&last_event_id);
         let event = MessageEvent::create(
             vm,

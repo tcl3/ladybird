@@ -115,7 +115,7 @@ impl PlainMonthDayConstructor {
 
         // 5. If calendar is undefined, set calendar to "iso8601".
         if calendar_value.is_undefined() {
-            calendar_value = Value::from_string(PrimitiveString::create_from_utf8(vm, "iso8601"));
+            calendar_value = Value::from_string(PrimitiveString::create_from_static(vm, "iso8601"));
         }
 
         // 6. If calendar is not a String, throw a TypeError exception.

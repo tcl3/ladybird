@@ -12,6 +12,7 @@ use crate::gc::class::{GcCell, define_cell};
 use crate::gc::root::MarkedVec;
 use crate::interpreter::slow_paths::feedback::record_forwarded_call_from_native;
 use crate::interpreter::vm::Vm;
+use crate::runtime::completion::OrThrowStringTooLong;
 
 /// How Function.prototype.toString writes a built-in function's body: on one line, as "() { [native code] }", or on
 /// three, as "() {\n    [native code]\n}". The embedder picks the syntax, since scripts read it to tell engines apart.
@@ -169,7 +170,7 @@ impl FunctionPrototype {
         object.define_direct_property(
             vm,
             &names.name,
-            Value::from_string(PrimitiveString::create(vm, Utf16String::default())),
+            Value::from_string(vm.empty_string()),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -395,7 +396,7 @@ impl FunctionPrototype {
                 }
                 function.initialize_direct(
                     BOUND_FUNCTION_NAME_OFFSET,
-                    Value::from_string(PrimitiveString::create(vm, builder.to_utf16_string())),
+                    Value::from_string(PrimitiveString::create(vm, builder.to_utf16_string().or_throw(vm)?)?),
                 );
             }
             LengthAndNameSlots::Absent => {
@@ -473,7 +474,7 @@ impl FunctionPrototype {
             return Ok(Value::from_string(PrimitiveString::create(
                 vm,
                 ecma_script_function_object.source_text(),
-            )));
+            )?));
         }
 
         // 3. If func is a built-in function object, return an implementation-defined String source code representation of func. The representation must have the syntax of a NativeFunction. Additionally, if func has an [[InitialName]] internal slot and func.[[InitialName]] is a String, the portion of the returned String that would be matched by NativeFunctionAccessor[opt] PropertyName must be the value of func.[[InitialName]].
@@ -487,7 +488,7 @@ impl FunctionPrototype {
                     Utf16View::of_fly_string(&name),
                     Utf16View::Ascii(vm.native_function_source_syntax().body()),
                 ]),
-            )));
+            )?));
         }
 
         // 4. If Type(func) is Object and IsCallable(func) is true, return an implementation-defined String source code representation of func. The representation must have the syntax of a NativeFunction.
@@ -498,7 +499,7 @@ impl FunctionPrototype {
                 Utf16View::Ascii(b"function "),
                 Utf16View::Ascii(vm.native_function_source_syntax().body()),
             ]),
-        )))
+        )?))
     }
 
     // 20.2.3.6 Function.prototype [ @@hasInstance ] ( V ), https://tc39.es/ecma262/#sec-function.prototype-@@hasinstance

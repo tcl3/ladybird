@@ -112,13 +112,13 @@ fn prototype_and_constructor(vm: &Vm, realm: Gc<Realm>, error: WebAssemblyError)
         return (prototype, constructor);
     }
 
-    let name = Value::from_string(PrimitiveString::create_from_utf8(vm, error.name()));
+    let name = Value::from_string(PrimitiveString::create_from_static(vm, error.name()));
     let attributes = PropertyAttributes::new(Attribute::WRITABLE | Attribute::CONFIGURABLE);
 
     // 20.5.6.3 Properties of the NativeError Prototype Objects, https://tc39.es/ecma262/#sec-properties-of-the-nativeerror-prototype-objects
     let prototype = Object::create(vm, realm, Some(realm.intrinsics().error_prototype(vm)));
     prototype.define_direct_property(vm, &vm.names.name, name, attributes);
-    let empty = Value::from_string(PrimitiveString::create(vm, Utf16String::default()));
+    let empty = Value::from_string(vm.empty_string());
     prototype.define_direct_property(vm, &vm.names.message, empty, attributes);
 
     // 20.5.6.2 Properties of the NativeError Constructors, https://tc39.es/ecma262/#sec-properties-of-the-nativeerror-constructors
@@ -228,7 +228,7 @@ fn native_error(vm: &Vm, new_target: Gc<Object>, error: WebAssemblyError) -> Thr
         object.create_non_enumerable_data_property_or_throw(
             vm,
             &vm.names.message,
-            Value::from_string(PrimitiveString::create(vm, message)),
+            Value::from_string(PrimitiveString::create(vm, message)?),
         );
     }
 

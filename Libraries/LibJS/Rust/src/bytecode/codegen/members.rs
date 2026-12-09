@@ -145,6 +145,6 @@ pub(super) fn intern_private_name(generator: &mut Generator<'_>, name: Name) -> 
     let mut text = Utf16StringBuilder::new();
     text.append_ascii("#");
     text.append(generator.tree.name_text(name));
-    let text = text.to_utf16_string();
+    let text = text.to_utf16_string().expect("a name is part of the source text");
     generator.intern_identifier_text(Utf16View::of_string(&text))
 }

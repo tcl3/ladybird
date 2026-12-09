@@ -14,6 +14,7 @@ use libjs_runtime_macros::{jit_abi, jit_function_address};
 
 use crate::interpreter::vm::Vm;
 use crate::layout::value::Value;
+use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::keyed_collections::canonicalize_keyed_collection_key;
 use crate::runtime::map::Map;
 use crate::runtime::regexp_prototype::regexp_builtin_exec_running_no_code;
@@ -85,13 +86,24 @@ extern "C" fn string_index_of(_vm: &Vm, string_value: u64, search_string: u64, p
 /// `string.toLowerCase()`.
 #[jit_abi]
 extern "C" fn string_to_lowercase(vm: &Vm, string_value: u64) -> u64 {
-    StringPrototype::to_lowercase_string(vm, string(string_value).as_string()).0
+    declined_if_too_long(StringPrototype::to_lowercase_string(
+        vm,
+        string(string_value).as_string(),
+    ))
 }
 
 /// `string.toUpperCase()`.
 #[jit_abi]
 extern "C" fn string_to_uppercase(vm: &Vm, string_value: u64) -> u64 {
-    StringPrototype::to_uppercase_string(vm, string(string_value).as_string()).0
+    declined_if_too_long(StringPrototype::to_uppercase_string(
+        vm,
+        string(string_value).as_string(),
+    ))
+}
+
+/// A string the helper made, or the empty value if it was too long for a string, which the slow path throws for.
+fn declined_if_too_long(string: ThrowCompletionOr<Value>) -> u64 {
+    string.unwrap_or(Value::EMPTY).0
 }
 
 /// `string.lastIndexOf(search_string, position)`.

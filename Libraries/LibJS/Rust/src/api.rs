@@ -172,8 +172,8 @@ pub use crate::terminal::escape_for_terminal;
 pub use crate::token::TokenCategory;
 pub use crate::tokenize::{SourceToken, tokenize};
 pub use crate::utf16::{
-    Utf16Display, Utf16StringBuilder, Utf16View, to_well_formed, utf16_formatted, utf16_from_wtf8,
-    utf16_string_external_memory_size,
+    StringTooLong, Utf16Display, Utf16StringBuilder, Utf16View, string_of_utf8, to_well_formed, utf16_formatted,
+    utf16_from_wtf8, utf16_string_external_memory_size,
 };
 pub use crate::utilities::js::{error_code_to_string, system_error_string};
 pub use libgc_api::{Trace, Visitor};

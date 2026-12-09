@@ -356,7 +356,7 @@ impl Debugger {
         };
         let result = perform_eval(
             vm,
-            Value::from_string(PrimitiveString::create(vm, source_text.to_utf16_string())),
+            Value::from_string(PrimitiveString::create(vm, source_text.to_utf16_string())?),
             strict_caller,
             EvalMode::Direct,
         );

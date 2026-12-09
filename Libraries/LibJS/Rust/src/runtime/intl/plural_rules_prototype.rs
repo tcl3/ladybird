@@ -63,7 +63,7 @@ impl PluralRulesPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.PluralRules")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.PluralRules")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -118,7 +118,7 @@ impl PluralRulesPrototype {
             plural_category_values.push(Value::from_string(PrimitiveString::create_from_utf8(
                 vm,
                 unicode::plural_category_to_string(category),
-            )));
+            )?));
         }
         let plural_categories = Array::create_from_list(vm, realm, &plural_category_values);
 
@@ -133,11 +133,11 @@ impl PluralRulesPrototype {
         let create = |property: &PropertyKey, value: Value| {
             options.create_data_property_or_throw(vm, property, value).must();
         };
-        let string = |string: &str| Value::from_string(PrimitiveString::create_from_utf8(vm, string));
+        let string = |string: &'static str| Value::from_string(PrimitiveString::create_from_static(vm, string));
 
         create(
             &names.locale,
-            Value::from_string(PrimitiveString::create(vm, plural_rules.locale())),
+            Value::from_string(PrimitiveString::create(vm, plural_rules.locale())?),
         );
         create(&names.type_, string(plural_rules.type_string()));
         create(&names.notation, string(plural_rules.notation_string()));
@@ -207,7 +207,7 @@ impl PluralRulesPrototype {
         Ok(Value::from_string(PrimitiveString::create_from_utf8(
             vm,
             unicode::plural_category_to_string(plurality),
-        )))
+        )?))
     }
 
     // 17.3.4 Intl.PluralRules.prototype.selectRange ( start, end ), https://tc39.es/ecma402/#sec-intl.pluralrules.prototype.selectrange
@@ -238,6 +238,6 @@ impl PluralRulesPrototype {
         Ok(Value::from_string(PrimitiveString::create_from_utf8(
             vm,
             unicode::plural_category_to_string(plurality),
-        )))
+        )?))
     }
 }

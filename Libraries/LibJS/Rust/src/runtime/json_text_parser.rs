@@ -36,7 +36,7 @@ use crate::utf16::{Utf16View, is_json_special_code_unit, json_special_code_unit_
 /// The code units of a JSON text: ASCII bytes or UTF-16 code units.
 trait CodeUnit: Copy + Eq + Into<u32> + 'static {
     fn make_string(units: &[Self]) -> Utf16String;
-    fn make_primitive_string(vm: &Vm, units: &[Self]) -> Gc<PrimitiveString>;
+    fn make_primitive_string(vm: &Vm, units: &[Self]) -> ThrowCompletionOr<Gc<PrimitiveString>>;
     fn make_fly_string(units: &[Self]) -> Utf16FlyString;
     fn equals_utf16_view(units: &[Self], view: Utf16View<'_>) -> bool;
 
@@ -102,7 +102,7 @@ impl CodeUnit for u8 {
         Utf16String::from_ascii(units)
     }
 
-    fn make_primitive_string(vm: &Vm, units: &[u8]) -> Gc<PrimitiveString> {
+    fn make_primitive_string(vm: &Vm, units: &[u8]) -> ThrowCompletionOr<Gc<PrimitiveString>> {
         PrimitiveString::create_from_ascii(vm, units)
     }
 
@@ -149,7 +149,7 @@ impl CodeUnit for u16 {
         Utf16String::from_utf16(units)
     }
 
-    fn make_primitive_string(vm: &Vm, units: &[u16]) -> Gc<PrimitiveString> {
+    fn make_primitive_string(vm: &Vm, units: &[u16]) -> ThrowCompletionOr<Gc<PrimitiveString>> {
         if units.len() <= INLINE_STRING_CAPACITY {
             let mut ascii = [0u8; INLINE_STRING_CAPACITY];
             let mut all_ascii = true;
@@ -310,14 +310,14 @@ impl StringValueCache {
     /// NB: Longer values rarely repeat, and cost more to look up than they save.
     const MAX_CACHED_LENGTH: usize = 16;
 
-    fn get_or_create<C: CodeUnit>(&self, vm: &Vm, units: &[C]) -> Gc<PrimitiveString> {
+    fn get_or_create<C: CodeUnit>(&self, vm: &Vm, units: &[C]) -> ThrowCompletionOr<Gc<PrimitiveString>> {
         if units.is_empty() {
-            return vm.empty_string();
+            return Ok(vm.empty_string());
         }
         if units.len() == 1 {
             let unit: u32 = units[0].into();
             if unit < 0x80 {
-                return vm.single_ascii_character_string(unit as u8);
+                return Ok(vm.single_ascii_character_string(unit as u8));
             }
         }
         if units.len() > Self::MAX_CACHED_LENGTH {
@@ -345,16 +345,16 @@ impl StringValueCache {
             && cached.length == length
             && let Some(string) = cached.string
         {
-            return string;
+            return Ok(string);
         }
 
-        let string = PrimitiveString::create_from_ascii(vm, &bytes[..units.len()]);
+        let string = PrimitiveString::create_from_ascii(vm, &bytes[..units.len()])?;
         entry.set(StringValueEntry {
             units: packed,
             length,
             string: Some(string),
         });
-        string
+        Ok(string)
     }
 
     fn remove_dead_strings(&self, sweep: &Sweep<'_>) {
@@ -605,13 +605,14 @@ impl<'a, 'vm, C: CodeUnit> Parser<'a, 'vm, C> {
                 let token = self.scan_string()?;
                 if !token.has_escapes {
                     return Ok(Value::from_string(
-                        self.strings.get_or_create(self.vm, &self.units[token.start..token.end]),
+                        self.strings
+                            .get_or_create(self.vm, &self.units[token.start..token.end])?,
                     ));
                 }
                 Ok(Value::from_string(PrimitiveString::create(
                     self.vm,
                     self.make_string(&token)?,
-                )))
+                )?))
             }
             Some(0x74) => {
                 self.consume_literal(b"true")?;

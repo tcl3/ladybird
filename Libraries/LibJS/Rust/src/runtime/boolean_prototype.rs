@@ -92,7 +92,7 @@ impl BooleanPrototype {
         Ok(Value::from_string(PrimitiveString::create_from_utf8(
             vm,
             if b { "true" } else { "false" },
-        )))
+        )?))
     }
 
     // 20.3.3.3 Boolean.prototype.valueOf ( ), https://tc39.es/ecma262/#sec-boolean.prototype.valueof

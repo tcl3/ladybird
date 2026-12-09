@@ -1075,9 +1075,12 @@ impl Intrinsic {
             Intrinsic::StringPrototypeSlice | Intrinsic::StringPrototypeSubstring => {
                 call(&[START, END], HelperResult::String)
             }
-            Intrinsic::StringPrototypeToLowerCase
-            | Intrinsic::StringPrototypeToUpperCase
-            | Intrinsic::StringPrototypeTrim
+            // NB: The helpers decline for a result too long for a string,
+            //     which the slow path throws for.
+            Intrinsic::StringPrototypeToLowerCase | Intrinsic::StringPrototypeToUpperCase => {
+                call(&[], HelperResult::Value)
+            }
+            Intrinsic::StringPrototypeTrim
             | Intrinsic::StringPrototypeTrimStart
             | Intrinsic::StringPrototypeTrimEnd => call(&[], HelperResult::String),
             // NB: RegExpBuiltinExec reads and writes lastIndex.
@@ -1541,7 +1544,7 @@ impl ObjectAllocationInfo {
 /// `ObjectAllocationInfo`.
 ///
 /// Concatenating two non-empty strings of at least `min_length` code units
-/// together (and fewer than `u32::MAX`) makes a rope string. JIT code
+/// together (and no more than `max_length`) makes a rope string. JIT code
 /// allocates its cell like a plain object's (steps 1 to 4 of
 /// `ObjectAllocationInfo`, with `allocator` and `cell_size`), copies
 /// `template` (`8 * template.len()` bytes) to it, and stores the length

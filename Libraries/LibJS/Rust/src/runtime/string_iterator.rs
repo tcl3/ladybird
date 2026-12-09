@@ -97,7 +97,7 @@ impl StringIterator {
         self.position.set(position + code_unit_count);
         let code_point = string.substring_view(position, code_unit_count).to_utf16_string();
 
-        *value = Value::from_string(PrimitiveString::create(vm, code_point));
+        *value = Value::from_string(PrimitiveString::create(vm, code_point)?);
         Ok(())
     }
 }

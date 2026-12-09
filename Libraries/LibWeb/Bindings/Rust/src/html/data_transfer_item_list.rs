@@ -72,7 +72,7 @@ impl DataTransferItemList {
             let mut message = Utf16StringBuilder::new();
             message.append_ascii("There is already a DataTransferItem with type ");
             message.append(format);
-            return Err(Exception::Dom("NotSupportedError", message.to_utf16_string()));
+            return Err(Exception::Dom("NotSupportedError", message.to_utf16_string()?));
         }
 
         // Otherwise, add an item to the drag data store item list whose kind is text, whose type string is equal to the

@@ -27,6 +27,7 @@ use crate::runtime::abstract_operations::{
     construct, get_substitution, length_of_array_like, species_constructor,
 };
 use crate::runtime::array::Array;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::ecmascript_regex::{EcmaScriptRegex, MatchPair, MatchResult};
 use crate::runtime::error::ErrorKind;
@@ -1034,8 +1035,8 @@ impl RegExpPrototype {
         // 20. Return result.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            builder.to_utf16_string(),
-        )))
+            builder.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     /// The fast path of symbol_match(): a global match on an unmodified RegExp that's neither sticky nor Unicode-aware.
@@ -1192,7 +1193,7 @@ impl RegExpPrototype {
             // 2. Perform ! CreateDataPropertyOrThrow(A, ! ToString(𝔽(n)), matchStr).
             array.indexed_put(
                 n,
-                Value::from_string(PrimitiveString::create(vm, match_string)),
+                Value::from_string(PrimitiveString::create(vm, match_string)?),
                 DEFAULT_ATTRIBUTES,
             );
 
@@ -1246,7 +1247,7 @@ impl RegExpPrototype {
             constructor,
             &[
                 Value::from_object(regexp_object),
-                Value::from_string(PrimitiveString::create(vm, flags)),
+                Value::from_string(PrimitiveString::create(vm, flags)?),
             ],
             None,
         )?;
@@ -1567,8 +1568,8 @@ impl RegExpPrototype {
 
         Ok(Some(Value::from_string(PrimitiveString::create(
             vm,
-            accumulated_result.to_utf16_string(),
-        ))))
+            accumulated_result.to_utf16_string().or_throw(vm)?,
+        )?)))
     }
 
     /// OPTIMIZATION: Steps 7 to 12 of RegExp.prototype[@@replace] for an unmodified RegExp that is not sticky and has
@@ -1909,7 +1910,7 @@ impl RegExpPrototype {
                     // ii. If capN is not undefined, then
                     if !capture.is_undefined() {
                         // 1. Set capN to ? ToString(capN).
-                        capture = Value::from_string(PrimitiveString::create(vm, capture.to_utf16_string(vm)?));
+                        capture = Value::from_string(PrimitiveString::create(vm, capture.to_utf16_string(vm)?)?);
                     }
 
                     // iii. Append capN as the last element of captures.
@@ -2011,8 +2012,8 @@ impl RegExpPrototype {
         if next_source_position >= string.length_in_utf16_code_units() {
             return Ok(Value::from_string(PrimitiveString::create(
                 vm,
-                accumulated_result.to_utf16_string(),
-            )));
+                accumulated_result.to_utf16_string().or_throw(vm)?,
+            )?));
         }
 
         // 17. Return the string-concatenation of accumulatedResult and the substring of S from nextSourcePosition.
@@ -2030,8 +2031,8 @@ impl RegExpPrototype {
 
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            accumulated_result.to_utf16_string(),
-        )))
+            accumulated_result.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 22.2.6.12 RegExp.prototype [ @@search ] ( string ), https://tc39.es/ecma262/#sec-regexp.prototype-@@search
@@ -2126,8 +2127,8 @@ impl RegExpPrototype {
         // 7. Return EscapeRegExpPattern(src, flags).
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            typed_regexp_object.escape_regexp_pattern(),
-        )))
+            typed_regexp_object.escape_regexp_pattern().or_throw(vm)?,
+        )?))
     }
 
     // 22.2.6.14 RegExp.prototype [ @@split ] ( string, limit ), https://tc39.es/ecma262/#sec-regexp.prototype-@@split
@@ -2339,7 +2340,7 @@ impl RegExpPrototype {
             constructor,
             &[
                 Value::from_object(regexp_object),
-                Value::from_string(PrimitiveString::create(vm, new_flags)),
+                Value::from_string(PrimitiveString::create(vm, new_flags)?),
             ],
             None,
         )?;
@@ -2601,7 +2602,7 @@ impl RegExpPrototype {
                 Utf16View::Ascii(b"/"),
                 Utf16View::of_string(&flags),
             ]),
-        )))
+        )?))
     }
 
     // B.2.4.1 RegExp.prototype.compile ( pattern, flags ), https://tc39.es/ecma262/#sec-regexp.prototype.compile
@@ -2648,10 +2649,10 @@ impl RegExpPrototype {
             }
 
             // b. Let P be pattern.[[OriginalSource]].
-            pattern = Value::from_string(PrimitiveString::create(vm, regexp_pattern.pattern()));
+            pattern = Value::from_string(PrimitiveString::create(vm, regexp_pattern.pattern())?);
 
             // c. Let F be pattern.[[OriginalFlags]].
-            flags = Value::from_string(PrimitiveString::create(vm, regexp_pattern.flags()));
+            flags = Value::from_string(PrimitiveString::create(vm, regexp_pattern.flags())?);
         }
         // 8. Else,
         //     a. Let P be pattern.

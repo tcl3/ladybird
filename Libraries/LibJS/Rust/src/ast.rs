@@ -440,7 +440,7 @@ impl SyntaxTree<'_> {
                 let mut text = Utf16StringBuilder::new();
                 text.append_ascii("#");
                 text.append(self.name_text(name));
-                text.to_utf16_string()
+                text.to_utf16_string().expect("a name is part of the source text")
             })
             .collect()
     }
@@ -961,7 +961,7 @@ impl PrivateIdentifier<'_> {
         let mut text = Utf16StringBuilder::new();
         text.append_ascii("#");
         text.append(self.tree.name_text(self.name));
-        text.to_utf16_string()
+        text.to_utf16_string().expect("a name is part of the source text")
     }
 
     pub fn range(&self) -> SourceRange {

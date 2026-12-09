@@ -268,7 +268,7 @@ fn do_wait(
         AtomicWaitResult::TimedOut => "timed-out",
         AtomicWaitResult::Woken => "ok",
     };
-    Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, result)))
+    Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, result)?))
 }
 
 // 25.4.3.17 AtomicReadModifyWrite ( typedArray, index, value, op ), https://tc39.es/ecma262/#sec-atomicreadmodifywrite
@@ -346,7 +346,7 @@ impl AtomicsObject {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Atomics")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Atomics")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
     }

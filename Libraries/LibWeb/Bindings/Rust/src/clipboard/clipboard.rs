@@ -7,6 +7,7 @@
 
 //! Clipboard, https://w3c.github.io/clipboard-apis/#clipboard
 
+use crate::bindings::promise::reject_promise;
 use core::ffi::c_void;
 use core::ptr::NonNull;
 
@@ -869,8 +870,10 @@ fn read_text_steps_with_data(vm: &Vm, request: Gc<EmbedderCell<ReadTextRequest>>
                             //         2. Return p.
 
                             let (string, _, _) = encoding_rs::UTF_8.decode(&system_clipboard_representation.data);
-                            let string = PrimitiveString::create(vm, Utf16String::from_utf8(&string));
-                            resolve_promise(vm, promise, Value::from_string(string));
+                            match PrimitiveString::create_from_utf8(vm, &string) {
+                                Ok(string) => resolve_promise(vm, promise, Value::from_string(string)),
+                                Err(error) => reject_promise(vm, promise, error.value()),
+                            }
                             return;
                         }
                     }

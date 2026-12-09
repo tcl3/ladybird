@@ -119,6 +119,12 @@ pub(crate) enum Exception {
     Dom(&'static str, Utf16String),
 }
 
+impl From<libjs_rust::api::StringTooLong> for Exception {
+    fn from(_: libjs_rust::api::StringTooLong) -> Self {
+        Self::range_error("Invalid string length")
+    }
+}
+
 impl From<Throw> for Exception {
     fn from(throw: Throw) -> Self {
         Self::Thrown(throw)

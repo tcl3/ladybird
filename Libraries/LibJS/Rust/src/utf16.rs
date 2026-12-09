@@ -626,6 +626,9 @@ fn extend_from_short_slice(bytes: &mut Vec<u8>, source: &[u8]) {
 /// room to join two strings of this length before such a measure overflows.
 pub const MAX_STRING_LENGTH: usize = (1 << 30) - 2;
 
+/// The most code units that the message of an error keeps, which leaves room to put its name and stack around it.
+pub const MAX_MESSAGE_LENGTH: usize = MAX_STRING_LENGTH / 2;
+
 /// Mirrors AK::Utf16StringBuilder: collects code units as Latin-1 bytes until one of them is above U+00FF, and builds a
 /// string with one byte per code unit when none of them is.
 pub struct Utf16StringBuilder {
@@ -888,13 +891,40 @@ impl Utf16StringBuilder {
         }
     }
 
-    pub fn to_utf16_string(&self) -> Utf16String {
+    /// The string of the code units, unless they are more than a string can have.
+    pub fn to_utf16_string(&self) -> Result<Utf16String, StringTooLong> {
+        if self.len() > MAX_STRING_LENGTH {
+            return Err(StringTooLong);
+        }
+        Ok(self.to_utf16_string_of_length(self.len()))
+    }
+
+    /// The string of the code units, or of as many of the first ones as `length` if they are more.
+    pub fn to_shortened_utf16_string(&self, length: usize) -> Utf16String {
+        let mut length = self.len().min(length).min(MAX_STRING_LENGTH);
+        // NB: The string does not end with the first half of a surrogate pair that the builder holds whole.
+        if let BuilderStorage::Utf16(code_units) = &self.storage
+            && length > 0
+            && length < code_units.len()
+            && is_utf16_high_surrogate(code_units[length - 1])
+            && is_utf16_low_surrogate(code_units[length])
+        {
+            length -= 1;
+        }
+        self.to_utf16_string_of_length(length)
+    }
+
+    fn to_utf16_string_of_length(&self, length: usize) -> Utf16String {
         match &self.storage {
-            BuilderStorage::Latin1(bytes) => Utf16String::from_latin1(bytes),
-            BuilderStorage::Utf16(code_units) => Utf16String::from_utf16(code_units),
+            BuilderStorage::Latin1(bytes) => Utf16String::from_latin1(&bytes[..length]),
+            BuilderStorage::Utf16(code_units) => Utf16String::from_utf16(&code_units[..length]),
         }
     }
 }
+
+/// What a builder says of code units that are more than a string can have.
+#[derive(Debug)]
+pub struct StringTooLong;
 
 /// The UTF-16 counterpart of fmt::Display, mirroring AK::Formatter<T> as Utf16String::formatted() uses it: appends the
 /// value as code units, so a string keeps the unpaired surrogates that formatting through UTF-8 would replace.
@@ -919,7 +949,8 @@ pub fn utf16_formatted(format: &str, arguments: &[&dyn Utf16Display]) -> Utf16St
         arguments.next().is_none(),
         "\"{format}\" was given more arguments than it needs"
     );
-    builder.to_utf16_string()
+    // NB: A message can quote strings of any length. One that is too long keeps the text that fits.
+    builder.to_shortened_utf16_string(MAX_MESSAGE_LENGTH)
 }
 
 impl<T: Utf16Display + ?Sized> Utf16Display for &T {
@@ -1125,6 +1156,35 @@ pub fn to_utf16_fly_string(string: &Utf16String) -> Utf16FlyString {
         };
     }
     Utf16FlyString::from_utf16_string(string)
+}
+
+/// The string of the text, unless it has more code units than a string can have.
+pub fn string_of_utf8(text: &str) -> Result<Utf16String, StringTooLong> {
+    // NB: Text has no more code units than bytes, so only long text is measured before it is copied.
+    if text.len() > MAX_STRING_LENGTH && text.encode_utf16().count() > MAX_STRING_LENGTH {
+        return Err(StringTooLong);
+    }
+    Ok(Utf16String::from_utf8(text))
+}
+
+/// The string of the code units, unless they are more than a string can have.
+pub fn string_of_code_units(code_units: &[u16]) -> Result<Utf16String, StringTooLong> {
+    if code_units.len() > MAX_STRING_LENGTH {
+        return Err(StringTooLong);
+    }
+    Ok(Utf16String::from_utf16(code_units))
+}
+
+/// `concatenate()`, unless the views have more code units together than a string can have.
+pub fn checked_concatenate(views: &[Utf16View<'_>]) -> Result<Utf16String, StringTooLong> {
+    let mut length = 0usize;
+    for view in views {
+        length = length.saturating_add(view.length_in_code_units());
+    }
+    if length > MAX_STRING_LENGTH {
+        return Err(StringTooLong);
+    }
+    Ok(concatenate(views))
 }
 
 /// Concatenates views into a new string, with one byte per code unit when every code unit fits in one.

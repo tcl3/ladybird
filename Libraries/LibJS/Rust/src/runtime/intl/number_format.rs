@@ -480,13 +480,13 @@ impl NumberFormat {
         self.use_grouping.get()
     }
 
-    pub fn use_grouping_to_value(&self, vm: &Vm) -> Value {
-        match self.use_grouping.get() {
+    pub fn use_grouping_to_value(&self, vm: &Vm) -> ThrowCompletionOr<Value> {
+        Ok(match self.use_grouping.get() {
             Grouping::Always | Grouping::Auto | Grouping::Min2 => Value::from_string(
-                PrimitiveString::create_from_utf8(vm, unicode::grouping_to_string(self.use_grouping.get())),
+                PrimitiveString::create_from_utf8(vm, unicode::grouping_to_string(self.use_grouping.get()))?,
             ),
             Grouping::False => Value::from_bool(false),
-        }
+        })
     }
 
     pub fn set_use_grouping(&self, use_grouping: StringOrBoolean) {
@@ -581,7 +581,11 @@ pub fn format_numeric(number_format: &NumberFormat, number: &MathematicalValue) 
 }
 
 // 16.5.7 FormatNumericToParts ( numberFormat, x ), https://tc39.es/ecma402/#sec-formatnumbertoparts
-pub fn format_numeric_to_parts(vm: &Vm, number_format: Gc<NumberFormat>, number: &MathematicalValue) -> Gc<Array> {
+pub fn format_numeric_to_parts(
+    vm: &Vm,
+    number_format: Gc<NumberFormat>,
+    number: &MathematicalValue,
+) -> ThrowCompletionOr<Gc<Array>> {
     let realm = vm.current_realm().expect("FormatNumericToParts runs in a realm");
 
     // 1. Let parts be ? PartitionNumberPattern(numberFormat, x).
@@ -601,7 +605,7 @@ pub fn format_numeric_to_parts(vm: &Vm, number_format: Gc<NumberFormat>, number:
             .create_data_property_or_throw(
                 vm,
                 &vm.names.type_,
-                Value::from_string(PrimitiveString::create(vm, part.type_)),
+                Value::from_string(PrimitiveString::create(vm, part.type_)?),
             )
             .must();
 
@@ -610,7 +614,7 @@ pub fn format_numeric_to_parts(vm: &Vm, number_format: Gc<NumberFormat>, number:
             .create_data_property_or_throw(
                 vm,
                 &vm.names.value,
-                Value::from_string(PrimitiveString::create(vm, part.value)),
+                Value::from_string(PrimitiveString::create(vm, part.value)?),
             )
             .must();
 
@@ -623,7 +627,7 @@ pub fn format_numeric_to_parts(vm: &Vm, number_format: Gc<NumberFormat>, number:
     }
 
     // 5. Return result.
-    result
+    Ok(result)
 }
 
 // 16.5.16 ToIntlMathematicalValue ( value ), https://tc39.es/ecma402/#sec-tointlmathematicalvalue
@@ -781,7 +785,7 @@ pub fn format_numeric_range_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.type_,
-                Value::from_string(PrimitiveString::create(vm, part.type_)),
+                Value::from_string(PrimitiveString::create(vm, part.type_)?),
             )
             .must();
 
@@ -790,7 +794,7 @@ pub fn format_numeric_range_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.value,
-                Value::from_string(PrimitiveString::create(vm, part.value)),
+                Value::from_string(PrimitiveString::create(vm, part.value)?),
             )
             .must();
 
@@ -799,7 +803,7 @@ pub fn format_numeric_range_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.source,
-                Value::from_string(PrimitiveString::create(vm, part.source)),
+                Value::from_string(PrimitiveString::create(vm, part.source)?),
             )
             .must();
 

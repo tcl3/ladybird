@@ -392,7 +392,7 @@ impl RegExpObject {
     }
 
     // 22.2.6.13.1 EscapeRegExpPattern ( P, F ), https://tc39.es/ecma262/#sec-escaperegexppattern
-    pub fn escape_regexp_pattern(&self) -> Utf16String {
+    pub fn escape_regexp_pattern(&self) -> Result<Utf16String, crate::utf16::StringTooLong> {
         // 1. Let S be a String in the form of a Pattern[~UnicodeMode] (Pattern[+UnicodeMode] if F contains "u") equivalent
         //    to P interpreted as UTF-16 encoded Unicode code points (6.1.4), in which certain code points are escaped as
         //    described below. S may or may not be identical to P; however, the Abstract Closure that would result from
@@ -409,7 +409,7 @@ impl RegExpObject {
         let pattern = self.pattern();
         let pattern = Utf16View::of_string(&pattern);
         if pattern.is_empty() {
-            return Utf16String::from_utf8("(?:)");
+            return Ok(Utf16String::from_utf8("(?:)"));
         }
 
         // FIXME: Check the 'u' and 'v' flags and escape accordingly

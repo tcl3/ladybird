@@ -11,12 +11,13 @@
 use core::ffi::c_void;
 use core::ptr::NonNull;
 
-use libjs_rust::api::{Gc, PrimitiveString, Realm, Value, Vm};
+use libjs_rust::api::{Gc, PrimitiveString, Realm, Value};
 
 use crate::bindings::CallContext;
 use crate::bindings::callback::CallbackFunction;
 use crate::bindings::cpp_cell::{LentCppCell, cpp_class};
 use crate::bindings::dom_node::wrap_wrappable;
+use crate::bindings::interface::string_value_or_report;
 use crate::bindings::lent_string::{LentUtf16FlyString, LentUtf16String};
 
 /// The wrapper of the cell, a Bindings::Wrappable, in the wrapper world of the realm of the call context.
@@ -30,7 +31,7 @@ fn wrapper_of<Class>(cx: &CallContext, cell: &LentCppCell<Class>) -> Value {
 fn invoke_callback_reaction(
     element: &LentCppCell<cpp_class::Element>,
     callback: &LentCppCell<cpp_class::CallbackType>,
-    arguments: impl FnOnce(&CallContext) -> ([Value; 4], usize),
+    arguments: impl FnOnce(&CallContext) -> Option<([Value; 4], usize)>,
 ) {
     let vm = element.vm();
     // SAFETY: The callback of a callback reaction is a live WebIDL::CallbackType of a callback function.
@@ -38,14 +39,19 @@ fn invoke_callback_reaction(
     let realm: Gc<Realm> = callback.callback_realm();
     let cx = CallContext::new(vm, realm);
     let this_value = wrapper_of(&cx, element);
-    let (arguments, count) = arguments(&cx);
+    // AD-HOC: An argument that is too long for a string was reported, and the callback is not invoked.
+    let Some((arguments, count)) = arguments(&cx) else {
+        return;
+    };
     callback.invoke_with_this_and_report(vm, this_value, &arguments[..count]);
 }
 
-fn string_or_null(vm: &Vm, string: Option<LentUtf16String<'_>>) -> Value {
-    string.map_or(Value::NULL, |string| {
-        Value::from_string(PrimitiveString::create(vm, string.to_utf16_string()))
-    })
+/// The string or null, or nothing for a string that is too long, which is reported.
+fn string_or_null(cx: &CallContext, string: Option<LentUtf16String<'_>>) -> Option<Value> {
+    match string {
+        Some(string) => string_value_or_report(cx.vm(), cx.realm(), string.to_utf16_string()),
+        None => Some(Value::NULL),
+    }
 }
 
 /// Invokes the callback of a callback reaction without arguments, or of the fallback steps of one with
@@ -55,7 +61,7 @@ pub extern "C" fn web_html_invoke_custom_element_callback(
     element: &LentCppCell<cpp_class::Element>,
     callback: &LentCppCell<cpp_class::CallbackType>,
 ) {
-    invoke_callback_reaction(element, callback, |_| ([Value::UNDEFINED; 4], 0));
+    invoke_callback_reaction(element, callback, |_| Some(([Value::UNDEFINED; 4], 0)));
 }
 
 /// Invokes the adoptedCallback of a callback reaction of the element, with « oldDocument, newDocument ».
@@ -69,7 +75,7 @@ pub extern "C" fn web_html_invoke_custom_element_adopted_callback(
     invoke_callback_reaction(element, callback, |cx| {
         let old_document = wrapper_of(cx, old_document);
         let new_document = wrapper_of(cx, new_document);
-        ([old_document, new_document, Value::UNDEFINED, Value::UNDEFINED], 2)
+        Some(([old_document, new_document, Value::UNDEFINED, Value::UNDEFINED], 2))
     });
 }
 
@@ -90,15 +96,15 @@ pub extern "C" fn web_html_invoke_custom_element_attribute_changed_callback(
             vm,
             &attribute_name.to_utf16_fly_string(),
         ));
-        let old_value = string_or_null(vm, old_value);
-        let new_value = string_or_null(vm, new_value);
+        let old_value = string_or_null(cx, old_value)?;
+        let new_value = string_or_null(cx, new_value)?;
         let namespace_ = namespace_.map_or(Value::NULL, |namespace_| {
             Value::from_string(PrimitiveString::create_from_fly_string(
                 vm,
                 &namespace_.to_utf16_fly_string(),
             ))
         });
-        ([attribute_name, old_value, new_value, namespace_], 4)
+        Some(([attribute_name, old_value, new_value, namespace_], 4))
     });
 }
 
@@ -111,7 +117,7 @@ pub extern "C" fn web_html_invoke_custom_element_form_associated_callback(
 ) {
     invoke_callback_reaction(element, callback, |cx| {
         let form = form.map_or(Value::NULL, |form| wrapper_of(cx, form));
-        ([form, Value::UNDEFINED, Value::UNDEFINED, Value::UNDEFINED], 1)
+        Some(([form, Value::UNDEFINED, Value::UNDEFINED, Value::UNDEFINED], 1))
     });
 }
 
@@ -123,7 +129,7 @@ pub extern "C" fn web_html_invoke_custom_element_form_disabled_callback(
     is_disabled: bool,
 ) {
     invoke_callback_reaction(element, callback, |_| {
-        (
+        Some((
             [
                 if is_disabled { Value::TRUE } else { Value::FALSE },
                 Value::UNDEFINED,
@@ -131,6 +137,6 @@ pub extern "C" fn web_html_invoke_custom_element_form_disabled_callback(
                 Value::UNDEFINED,
             ],
             1,
-        )
+        ))
     });
 }

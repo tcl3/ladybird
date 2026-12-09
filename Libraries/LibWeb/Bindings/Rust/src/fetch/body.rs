@@ -215,10 +215,7 @@ impl ConsumeBodySteps {
             ConsumeBodyType::Text => {
                 // The text() method steps are to return the result of running consume body with this and UTF-8 decode.
                 let (text, _) = UTF_8.decode_with_bom_removal(&bytes);
-                Ok(Value::from_string(PrimitiveString::create(
-                    vm,
-                    Utf16String::from_utf8(&text),
-                )))
+                Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &text)?))
             }
         }
     }

@@ -58,7 +58,7 @@ impl CollatorPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.Collator")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.Collator")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -103,12 +103,12 @@ impl CollatorPrototype {
         //             1. Let v be undefined.
         //     d. If v is not undefined, then
         //         i. Perform ! CreateDataPropertyOrThrow(options, p, v).
-        let string = |string: &str| Value::from_string(PrimitiveString::create_from_utf8(vm, string));
+        let string = |string: &'static str| Value::from_string(PrimitiveString::create_from_static(vm, string));
         options
             .create_data_property_or_throw(
                 vm,
                 &names.locale,
-                Value::from_string(PrimitiveString::create(vm, collator.locale())),
+                Value::from_string(PrimitiveString::create(vm, collator.locale())?),
             )
             .must();
         options
@@ -128,7 +128,7 @@ impl CollatorPrototype {
             .create_data_property_or_throw(
                 vm,
                 &names.collation,
-                Value::from_string(PrimitiveString::create(vm, collator.collation())),
+                Value::from_string(PrimitiveString::create(vm, collator.collation())?),
             )
             .must();
         options

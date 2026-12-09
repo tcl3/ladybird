@@ -62,8 +62,8 @@ fn typed_this_instant(vm: &Vm) -> ThrowCompletionOr<Gc<Instant>> {
     typed_this_object::<Instant>(vm, "Temporal.Instant")
 }
 
-fn string_value(vm: &Vm, string: &str) -> Value {
-    Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(string)))
+fn string_value(vm: &Vm, string: &str) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, string)?))
 }
 
 impl InstantPrototype {
@@ -86,7 +86,7 @@ impl InstantPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Temporal.Instant")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Temporal.Instant")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -400,14 +400,14 @@ impl InstantPrototype {
         let rounded_instant = create_temporal_instant(vm, BigInt::create(vm, rounded_nanoseconds), None).must();
 
         // 15. Return TemporalInstantToString(roundedInstant, timeZone, precision.[[Precision]]).
-        Ok(string_value(
+        string_value(
             vm,
             &temporal_instant_to_string(
                 &rounded_instant,
                 time_zone.as_ref().map(Utf16View::of_string),
                 precision.precision,
             ),
-        ))
+        )
     }
 
     // 8.3.12 Temporal.Instant.prototype.toLocaleString ( [ locales [ , options ] ] ), https://tc39.es/proposal-temporal/#sec-temporal.instant.prototype.tolocalestring
@@ -435,7 +435,7 @@ impl InstantPrototype {
 
         // 4. Return ? FormatDateTime(dateFormat, instant).
         let formatted = format_date_time(vm, &date_format, &FormattableDateTime::Instant(instant))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 8.3.13 Temporal.Instant.prototype.toJSON ( ), https://tc39.es/proposal-temporal/#sec-temporal.instant.prototype.tojson
@@ -445,10 +445,7 @@ impl InstantPrototype {
         let instant = typed_this_instant(vm)?;
 
         // 3. Return TemporalInstantToString(instant, undefined, AUTO).
-        Ok(string_value(
-            vm,
-            &temporal_instant_to_string(&instant, None, SecondsPrecision::Auto),
-        ))
+        string_value(vm, &temporal_instant_to_string(&instant, None, SecondsPrecision::Auto))
     }
 
     // 8.3.14 Temporal.Instant.prototype.valueOf ( ), https://tc39.es/proposal-temporal/#sec-temporal.instant.prototype.valueof

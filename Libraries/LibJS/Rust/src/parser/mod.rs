@@ -725,6 +725,14 @@ fn parse_source<R>(
     purpose: ParsePurpose,
     job: impl for<'z> FnOnce(&SyntaxTree<'z>, TopLevelRows<'z>) -> R,
 ) -> Result<Option<R>, Vec<ParseError>> {
+    // NB: Source text is no longer than a string can be, so no string that is part of it is longer either.
+    if crate::utf16::Utf16View::of_string(source).length_in_code_units() > crate::utf16::MAX_STRING_LENGTH {
+        return Err(vec![ParseError {
+            message: "Source text is too long".to_owned(),
+            line: 1,
+            column: 1,
+        }]);
+    }
     with_work_zone(|zone| match source.as_units() {
         ak::Utf16StringUnits::Ascii(units) | ak::Utf16StringUnits::Latin1(units) => {
             parse_code_units(zone, source, units, options, purpose, job)

@@ -347,7 +347,7 @@ impl TrustedTypePolicy {
 
         // 4. Let args be << value >>.
         let args = MarkedVec::new(vm);
-        args.push(Value::from_string(PrimitiveString::create(vm, value.clone())));
+        args.push(Value::from_string(PrimitiveString::create(vm, value.clone())?));
 
         // 5. Append each item in arguments to args.
         args.extend_from_slice(values);
@@ -587,11 +587,8 @@ pub(crate) fn get_trusted_type_compliant_parser_options(
     // 12. If the algorithm threw an error, rethrow the error and abort the following steps.
     let realm = global.shape().realm();
     let arguments = [
-        Value::from_string(PrimitiveString::create(
-            vm,
-            Utf16String::from_ascii(b"TrustedHTMLParserOptions"),
-        )),
-        Value::from_string(PrimitiveString::create(vm, sink.clone())),
+        Value::from_string(PrimitiveString::create_from_static(vm, "TrustedHTMLParserOptions")),
+        Value::from_string(PrimitiveString::create(vm, sink.clone())?),
     ];
     let policy_value = to_optional_set_html_unsafe_options(
         vm,
@@ -656,8 +653,8 @@ pub(crate) fn process_value_with_a_default_policy(
         Value::from_string(PrimitiveString::create(
             vm,
             Utf16String::from_utf8(trusted_type_name.name()),
-        )),
-        Value::from_string(PrimitiveString::create(vm, sink.clone())),
+        )?),
+        Value::from_string(PrimitiveString::create(vm, sink.clone())?),
     ];
     let policy_value =
         default_policy.get_trusted_type_policy_value(vm, trusted_type_name, &input.stringified(), &arguments, false)?;

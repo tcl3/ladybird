@@ -101,7 +101,7 @@ impl NumberFormatPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.NumberFormat")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.NumberFormat")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -175,21 +175,21 @@ impl NumberFormatPrototype {
         let create = |property: &PropertyKey, value: Value| {
             options.create_data_property_or_throw(vm, property, value).must();
         };
-        let string = |string: &str| Value::from_string(PrimitiveString::create_from_utf8(vm, string));
+        let string = |string: &'static str| Value::from_string(PrimitiveString::create_from_static(vm, string));
 
         create(
             &names.locale,
-            Value::from_string(PrimitiveString::create(vm, number_format.locale())),
+            Value::from_string(PrimitiveString::create(vm, number_format.locale())?),
         );
         create(
             &names.numberingSystem,
-            Value::from_string(PrimitiveString::create(vm, number_format.numbering_system())),
+            Value::from_string(PrimitiveString::create(vm, number_format.numbering_system())?),
         );
         create(&names.style, string(number_format.style_string()));
         if number_format.has_currency() {
             create(
                 &names.currency,
-                Value::from_string(PrimitiveString::create(vm, number_format.currency())),
+                Value::from_string(PrimitiveString::create(vm, number_format.currency())?),
             );
         }
         if number_format.has_currency_display() {
@@ -201,7 +201,7 @@ impl NumberFormatPrototype {
         if number_format.has_unit() {
             create(
                 &names.unit,
-                Value::from_string(PrimitiveString::create(vm, number_format.unit())),
+                Value::from_string(PrimitiveString::create(vm, number_format.unit())?),
             );
         }
         if number_format.has_unit_display() {
@@ -235,7 +235,7 @@ impl NumberFormatPrototype {
                 Value::from_i32(number_format.max_significant_digits()),
             );
         }
-        create(&names.useGrouping, number_format.use_grouping_to_value(vm));
+        create(&names.useGrouping, number_format.use_grouping_to_value(vm)?);
         create(&names.notation, string(number_format.notation_string()));
         if number_format.has_compact_display() {
             create(&names.compactDisplay, string(number_format.compact_display_string()));
@@ -312,7 +312,7 @@ impl NumberFormatPrototype {
 
         // 6. Return ? FormatNumericRange(nf, x, y).
         let formatted = format_numeric_range(vm, &number_format, &x, &y)?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 16.3.5 Intl.NumberFormat.prototype.formatRangeToParts ( start, end ), https://tc39.es/ecma402/#sec-intl.numberformat.prototype.formatrangetoparts
@@ -363,6 +363,6 @@ impl NumberFormatPrototype {
             vm,
             number_format,
             &mathematical_value,
-        )))
+        )?))
     }
 }

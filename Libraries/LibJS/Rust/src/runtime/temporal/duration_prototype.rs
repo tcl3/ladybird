@@ -6,7 +6,6 @@
 
 //! %Temporal.Duration.prototype%.
 
-use ak::Utf16String;
 use libgc_api::Trace;
 
 use crate::gc::class::{GcCell, define_cell};
@@ -18,6 +17,7 @@ use crate::runtime::abstract_operations::{
     RoundingMode, construct, get_options_object, get_rounding_increment_option, get_rounding_mode_option,
 };
 use crate::runtime::big_int::SignedBigInteger;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -70,8 +70,8 @@ fn typed_this_duration(vm: &Vm) -> ThrowCompletionOr<Gc<Duration>> {
     typed_this_object::<Duration>(vm, "Temporal.Duration")
 }
 
-fn string_value(vm: &Vm, string: &str) -> Value {
-    Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(string)))
+fn string_value(vm: &Vm, string: &str) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, string)?))
 }
 
 /// Duration.prototype.round ( roundTo ) and Duration.prototype.total ( totalOf ) take either an options object, or a
@@ -117,7 +117,7 @@ impl DurationPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Temporal.Duration")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Temporal.Duration")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -920,10 +920,10 @@ impl DurationPrototype {
         // 11. If precision.[[Unit]] is NANOSECOND and precision.[[Increment]] = 1, then
         if precision.unit == Unit::Nanosecond && precision.increment == 1 {
             // a. Return TemporalDurationToString(duration, precision.[[Precision]]).
-            return Ok(string_value(
+            return string_value(
                 vm,
                 &temporal_duration_to_string(&duration, precision.precision.to_precision()),
-            ));
+            );
         }
 
         // 12. Let largestUnit be DefaultTemporalLargestUnit(duration).
@@ -951,10 +951,10 @@ impl DurationPrototype {
         let rounded_duration = temporal_duration_from_internal(vm, &internal_duration, rounded_largest_unit)?;
 
         // 18. Return TemporalDurationToString(roundedDuration, precision.[[Precision]]).
-        Ok(string_value(
+        string_value(
             vm,
             &temporal_duration_to_string(&rounded_duration, precision.precision.to_precision()),
-        ))
+        )
     }
 
     // 7.3.23 Temporal.Duration.prototype.toJSON ( ), https://tc39.es/proposal-temporal/#sec-temporal.duration.prototype.tojson
@@ -964,10 +964,7 @@ impl DurationPrototype {
         let duration = typed_this_duration(vm)?;
 
         // 3. Return TemporalDurationToString(duration, AUTO).
-        Ok(string_value(
-            vm,
-            &temporal_duration_to_string(&duration, Precision::Auto),
-        ))
+        string_value(vm, &temporal_duration_to_string(&duration, Precision::Auto))
     }
 
     // 7.3.24 Temporal.Duration.prototype.toLocaleString ( [ locales [ , options ] ] ), https://tc39.es/proposal-temporal/#sec-temporal.duration.prototype.tolocalestring
@@ -993,7 +990,7 @@ impl DurationPrototype {
         .expect("the Intl.DurationFormat constructor creates an Intl.DurationFormat");
 
         // 4. Let parts be PartitionDurationFormatPattern(formatter, duration).
-        let parts = partition_duration_format_pattern(vm, formatter, duration);
+        let parts = partition_duration_format_pattern(vm, formatter, duration)?;
 
         // 5. Let result be the empty String.
         let mut result = Utf16StringBuilder::new();
@@ -1007,8 +1004,8 @@ impl DurationPrototype {
         // 7. Return result.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            result.to_utf16_string(),
-        )))
+            result.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 7.3.25 Temporal.Duration.prototype.valueOf ( ), https://tc39.es/proposal-temporal/#sec-temporal.duration.prototype.valueof

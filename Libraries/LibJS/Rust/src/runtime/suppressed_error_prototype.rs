@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-use ak::{Utf16FlyString, Utf16String};
+use ak::Utf16FlyString;
 use libgc_api::Trace;
 
 use crate::gc::class::{GcCell, define_cell};
@@ -52,11 +52,6 @@ impl SuppressedErrorPrototype {
             )),
             attributes,
         );
-        object.define_direct_property(
-            vm,
-            &vm.names.message,
-            Value::from_string(PrimitiveString::create(vm, Utf16String::default())),
-            attributes,
-        );
+        object.define_direct_property(vm, &vm.names.message, Value::from_string(vm.empty_string()), attributes);
     }
 }

@@ -12,6 +12,7 @@ use crate::interpreter::vm::Vm;
 use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_data::{CompactTraceback, ErrorData, StackFrameSyntax};
@@ -60,12 +61,7 @@ impl ErrorPrototype {
             )),
             attributes,
         );
-        object.define_direct_property(
-            vm,
-            &names.message,
-            Value::from_string(PrimitiveString::create(vm, Utf16String::default())),
-            attributes,
-        );
+        object.define_direct_property(vm, &names.message, Value::from_string(vm.empty_string()), attributes);
         object.define_native_function(
             vm,
             realm,
@@ -116,12 +112,12 @@ impl ErrorPrototype {
 
         // 7. If name is the empty String, return msg.
         if Utf16View::of_string(&name).is_empty() {
-            return Ok(Value::from_string(PrimitiveString::create(vm, message)));
+            return Ok(Value::from_string(PrimitiveString::create(vm, message)?));
         }
 
         // 8. If msg is the empty String, return name.
         if Utf16View::of_string(&message).is_empty() {
-            return Ok(Value::from_string(PrimitiveString::create(vm, name)));
+            return Ok(Value::from_string(PrimitiveString::create(vm, name)?));
         }
 
         // 9. Return the string-concatenation of name, the code unit 0x003A (COLON), the code unit 0x0020 (SPACE), and msg.
@@ -132,7 +128,7 @@ impl ErrorPrototype {
                 Utf16View::Ascii(b": "),
                 Utf16View::of_string(&message),
             ]),
-        )))
+        )?))
     }
 
     // B.1.1 get Error.prototype.stack ( ), https://tc39.es/proposal-error-stacks/#sec-get-error.prototype-stack
@@ -160,7 +156,7 @@ impl ErrorPrototype {
 
         // 4. Return ? GetStackString(error).
         // NOTE: These steps are not implemented based on the proposal, but to roughly follow behavior of other browsers.
-        let string = PrimitiveString::create(vm, stack_string_of(vm, &this_object, error_data)?);
+        let string = PrimitiveString::create(vm, stack_string_of(vm, &this_object, error_data)?)?;
         error_data.set_cached_string(string);
         Ok(Value::from_string(string))
     }
@@ -220,18 +216,20 @@ pub fn stack_string_of(vm: &Vm, object: &Object, error_data: &ErrorData) -> Thro
     } else if Utf16View::of_string(&message).is_empty() {
         name
     } else {
-        concatenate(&[
+        crate::utf16::checked_concatenate(&[
             Utf16View::of_string(&name),
             Utf16View::Ascii(b": "),
             Utf16View::of_string(&message),
         ])
+        .or_throw(vm)?
     };
 
-    Ok(concatenate(&[
+    crate::utf16::checked_concatenate(&[
         Utf16View::of_string(&header),
         Utf16View::Ascii(b"\n"),
         Utf16View::of_string(&frames),
-    ]))
+    ])
+    .or_throw(vm)
 }
 
 macro_rules! define_native_error_prototypes {
@@ -272,7 +270,7 @@ macro_rules! define_native_error_prototypes {
                     object.define_direct_property(
                         vm,
                         &vm.names.message,
-                        Value::from_string(PrimitiveString::create(vm, Utf16String::default())),
+                        Value::from_string(vm.empty_string()),
                         attributes,
                     );
                 }

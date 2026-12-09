@@ -12,6 +12,7 @@
 //! RequestServer, and establishing it, which goes through the fetch and content security policy code, stay in C++, in
 //! WebSockets/WebSocket.cpp, in a cell that the WebSocket keeps and that tells it what the protocol reports.
 
+use crate::bindings::interface::utf8_string_value_or_report;
 use core::cell::{Cell, OnceCell, RefCell};
 use core::ffi::c_void;
 use core::ptr::NonNull;
@@ -19,8 +20,7 @@ use std::rc::Rc;
 
 use ak::Utf16String;
 use libjs_rust::api::{
-    ArrayBuffer, ArrayBufferShared, EmbedderCell, Gc, GcWeak, MarkedVec, Object, PrimitiveString, Realm, Trace, Value,
-    Visitor, Vm,
+    ArrayBuffer, ArrayBufferShared, EmbedderCell, Gc, GcWeak, MarkedVec, Object, Realm, Trace, Value, Visitor, Vm,
 };
 use liburl_rust::url::ExcludeFragment;
 use liburl_rust::{BasicParseOptions, RustUrl, Url, basic_parse};
@@ -534,7 +534,11 @@ impl WebSocket {
                     // -> type indicates that the data is Text
                     //    a new DOMString containing data
                     let string = String::from_utf8_lossy(&message);
-                    Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(&string)))
+                    // AD-HOC: A message that is too long for a string is reported, and no event is fired for it.
+                    let Some(string) = utf8_string_value_or_report(vm, realm, &string) else {
+                        return;
+                    };
+                    string
                 } else if this.binary_type.get() == BinaryType::Blob {
                     // -> type indicates that the data is Binary and binary type is "blob"
                     //    a new Blob object, created in the relevant Realm of the WebSocket object, that represents data

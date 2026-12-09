@@ -22,8 +22,6 @@ namespace JS {
 
 class JS_API PrimitiveString : public EngineCell {
 public:
-    [[nodiscard]] static GC::Ref<PrimitiveString> create(VM&, Utf16String const&);
-    [[nodiscard]] static GC::Ref<PrimitiveString> create(VM&, Utf16View const&);
     [[nodiscard]] static GC::Ref<PrimitiveString> create(VM&, Utf16FlyString const&);
 
     [[nodiscard]] static GC::Ref<PrimitiveString> create_from_unsigned_integer(VM&, u64);

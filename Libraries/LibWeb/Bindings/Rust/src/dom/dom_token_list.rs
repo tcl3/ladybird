@@ -141,7 +141,7 @@ impl DOMTokenList {
         }
 
         // 3. Run the update steps.
-        self.run_update_steps();
+        self.run_update_steps()?;
         Ok(())
     }
 
@@ -166,7 +166,7 @@ impl DOMTokenList {
         }
 
         // 3. Run the update steps.
-        self.run_update_steps();
+        self.run_update_steps()?;
         Ok(())
     }
 
@@ -187,7 +187,7 @@ impl DOMTokenList {
             // a. If force is either not given or is false, then remove token from this’s token set, run the update steps and return false.
             if force != Some(true) {
                 remove_from_ordered_set(&mut self.token_set.borrow_mut(), Utf16View::of_string(&token));
-                self.run_update_steps();
+                self.run_update_steps()?;
                 return Ok(false);
             }
 
@@ -198,7 +198,7 @@ impl DOMTokenList {
         // 4. Otherwise, if force not given or is true, append token to this’s token set, run the update steps, and return true.
         if force != Some(false) {
             append_to_ordered_set(&mut self.token_set.borrow_mut(), Utf16View::of_string(&token));
-            self.run_update_steps();
+            self.run_update_steps()?;
             return Ok(true);
         }
 
@@ -236,7 +236,7 @@ impl DOMTokenList {
         );
 
         // 5. Run the update steps.
-        self.run_update_steps();
+        self.run_update_steps()?;
 
         // 6. Return true.
         Ok(true)
@@ -306,7 +306,7 @@ impl DOMTokenList {
             message.append_ascii("Attribute ");
             message.append(attribute);
             message.append_ascii(" does not define any supported tokens");
-            return Err(Exception::TypeError(message.to_utf16_string()));
+            return Err(Exception::TypeError(message.to_utf16_string()?));
         };
 
         // 2. Let lowercaseToken be token, in ASCII lowercase.
@@ -338,7 +338,7 @@ impl DOMTokenList {
     }
 
     // https://dom.spec.whatwg.org/#concept-dtl-update
-    fn run_update_steps(&self) {
+    fn run_update_steps(&self) -> WebIdlResult<()> {
         // 1. If get an attribute by namespace and local name given null, set’s attribute name, and set’s element returns null and set’s token set is empty, then return.
         let token_set = self.token_set.borrow();
         if token_set.is_empty()
@@ -347,17 +347,27 @@ impl DOMTokenList {
                 .get_attribute_ns(None, &self.associated_attribute)
                 .is_none()
         {
-            return;
+            return Ok(());
         }
 
         // 2. Set an attribute value given set’s element, set’s attribute name, and the result of running the ordered set
         //    serializer for set’s token set.
         let serialized = serialize_ordered_set(&token_set);
         drop(token_set);
+        // AD-HOC: A serialization that is too long for a string throws a RangeError, and the token set goes back to the
+        //         tokens of the attribute.
+        let serialized = match serialized {
+            Ok(serialized) => serialized,
+            Err(error) => {
+                self.needs_sync.set(true);
+                return Err(error.into());
+            }
+        };
         let was_running_update_steps = self.is_running_update_steps.replace(true);
         self.associated_element
             .set_attribute_value(&self.associated_attribute, serialized);
         self.is_running_update_steps.set(was_running_update_steps);
+        Ok(())
     }
 }
 
@@ -458,7 +468,7 @@ fn parse_ordered_set(input: Utf16View<'_>) -> Vec<Utf16String> {
 }
 
 // https://dom.spec.whatwg.org/#concept-ordered-set-serializer
-fn serialize_ordered_set(token_set: &[Utf16String]) -> Utf16String {
+fn serialize_ordered_set(token_set: &[Utf16String]) -> Result<Utf16String, libjs_rust::api::StringTooLong> {
     // The ordered set serializer takes a set and returns the concatenation of set using U+0020 SPACE.
     let mut builder = Utf16StringBuilder::new();
     for token in token_set {

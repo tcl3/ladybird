@@ -154,7 +154,7 @@ impl AgentObject {
                 Ok(Value::from_string(PrimitiveString::create(
                     vm,
                     Utf16String::from_utf16(&report),
-                )))
+                )?))
             }
             Ok(None) => Ok(Value::NULL),
             // Keeping an unimplemented feature an InternalError lets the runner count the test as a TODO.

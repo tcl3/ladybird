@@ -10,6 +10,7 @@
 //! calls. Module scripts and resolving a module specifier, with the import map that it consults, stay in LibWeb's C++
 //! code.
 
+use crate::bindings::interface::string_value_or_report;
 use core::ffi::c_void;
 
 use ak::Utf16String;
@@ -67,10 +68,10 @@ pub(crate) fn host_get_import_meta_properties(
     // 6. Return « Record { [[Key]]: "url", [[Value]]: urlString }, Record { [[Key]]: "resolve", [[Value]]:
     //    resolveFunction } ».
     let meta = MarkedVec::new(vm);
-    meta.push((
-        PropertyKey::from_utf8("url"),
-        Value::from_string(PrimitiveString::create(vm, url_string)),
-    ));
+    // AD-HOC: A URL that is too long for a string is reported, and the object has no "url" property.
+    if let Some(url) = string_value_or_report(vm, realm, url_string) {
+        meta.push((PropertyKey::from_utf8("url"), url));
+    }
     meta.push((
         PropertyKey::from_utf8("resolve"),
         Value::from_object(resolve_function.upcast::<Object>()),
@@ -100,7 +101,7 @@ fn resolve_steps(vm: &Vm, module_script: &CppCell) -> ThrowCompletionOr<Value> {
     }
 
     // 3. Return the serialization of url.
-    Ok(Value::from_string(PrimitiveString::create(vm, result)))
+    Ok(Value::from_string(PrimitiveString::create(vm, result)?))
 }
 
 // https://html.spec.whatwg.org/multipage/webappapis.html#hostgetsupportedimportassertions

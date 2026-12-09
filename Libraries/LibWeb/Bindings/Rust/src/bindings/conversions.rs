@@ -278,10 +278,7 @@ pub(crate) fn enumeration_value_to_js(cx: &CallContext, enumeration_value: Enume
         let string = unsafe { Utf16FlyString::from_raw_owned(raw) };
         return Value::from_string(PrimitiveString::create_from_fly_string(cx.vm(), &string));
     }
-    Value::from_string(PrimitiveString::create_from_ascii(
-        cx.vm(),
-        enumeration_value.value.as_bytes(),
-    ))
+    Value::from_string(PrimitiveString::create_from_static(cx.vm(), enumeration_value.value))
 }
 
 /// An object converted from a JS value, https://webidl.spec.whatwg.org/#js-object
@@ -1365,7 +1362,7 @@ impl ToJs for Gc<FunctionObject> {
 
 impl ToJs for Utf16String {
     fn to_js(self, cx: &CallContext) -> ThrowCompletionOr<Value> {
-        Ok(Value::from_string(PrimitiveString::create(cx.vm(), self)))
+        Ok(Value::from_string(PrimitiveString::create(cx.vm(), self)?))
     }
 }
 

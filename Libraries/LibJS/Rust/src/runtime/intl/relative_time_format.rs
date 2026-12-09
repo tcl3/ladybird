@@ -271,7 +271,7 @@ pub fn format_relative_time_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.type_,
-                Value::from_string(PrimitiveString::create(vm, part.type_)),
+                Value::from_string(PrimitiveString::create(vm, part.type_)?),
             )
             .must();
 
@@ -280,7 +280,7 @@ pub fn format_relative_time_to_parts(
             .create_data_property_or_throw(
                 vm,
                 &vm.names.value,
-                Value::from_string(PrimitiveString::create(vm, part.value)),
+                Value::from_string(PrimitiveString::create(vm, part.value)?),
             )
             .must();
 
@@ -291,7 +291,7 @@ pub fn format_relative_time_to_parts(
                 .create_data_property_or_throw(
                     vm,
                     &vm.names.unit,
-                    Value::from_string(PrimitiveString::create(vm, part.unit)),
+                    Value::from_string(PrimitiveString::create(vm, part.unit)?),
                 )
                 .must();
         }

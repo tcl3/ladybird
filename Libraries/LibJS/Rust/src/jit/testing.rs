@@ -118,9 +118,10 @@ fn feedback(vm: &Vm) -> ThrowCompletionOr<Value> {
     let description = function
         .bytecode_executable()
         .and_then(|executable| describe_feedback(&executable));
-    Ok(description.map_or(Value::UNDEFINED, |description| {
-        Value::from_string(PrimitiveString::create_from_utf8(vm, &description))
-    }))
+    match description {
+        Some(description) => Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &description)?)),
+        None => Ok(Value::UNDEFINED),
+    }
 }
 
 fn compile(vm: &Vm) -> ThrowCompletionOr<Value> {
@@ -188,7 +189,7 @@ fn exit_sites(vm: &Vm) -> ThrowCompletionOr<Value> {
         sites.push(Value::from_string(PrimitiveString::create_from_utf8(
             vm,
             &format!("{kind:?}@{pc}"),
-        )));
+        )?));
     }
     Ok(Value::from_object(Array::create_from_list(vm, realm, &sites)))
 }

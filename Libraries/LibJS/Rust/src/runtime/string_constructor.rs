@@ -13,6 +13,7 @@ use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::runtime::abstract_operations::{get_prototype_from_constructor, length_of_array_like};
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -112,7 +113,7 @@ impl StringConstructor {
         // 2. Else,
         // a. If NewTarget is undefined and value is a Symbol, return SymbolDescriptiveString(value).
         if value.is_symbol() {
-            return Ok(Value::from_string(PrimitiveString::create(
+            return Ok(Value::from_string(PrimitiveString::create_from_affixed_name(
                 vm,
                 value.as_symbol().descriptive_string(),
             )));
@@ -164,8 +165,8 @@ impl StringConstructor {
         // 3. Return result.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            builder.to_utf16_string(),
-        )))
+            builder.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 22.1.2.2 String.fromCodePoint ( ...codePoints ), https://tc39.es/ecma262/#sec-string.fromcodepoint
@@ -202,8 +203,8 @@ impl StringConstructor {
         // 4. Return result.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            builder.to_utf16_string(),
-        )))
+            builder.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 22.1.2.4 String.raw ( template, ...substitutions ), https://tc39.es/ecma262/#sec-string.raw
@@ -263,8 +264,8 @@ impl StringConstructor {
         }
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            builder.to_utf16_string(),
-        )))
+            builder.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 }
 
@@ -274,5 +275,5 @@ fn from_char_code_impl(vm: &Vm, code_unit: Value) -> ThrowCompletionOr<Value> {
     Ok(Value::from_string(PrimitiveString::create_from_utf16_view(
         vm,
         Utf16View::Utf16(&[value]),
-    )))
+    )?))
 }

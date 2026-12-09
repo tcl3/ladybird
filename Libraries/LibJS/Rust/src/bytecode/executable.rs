@@ -54,6 +54,7 @@ use crate::layout::value::Value;
 use crate::layout_forward::FlyStringSlot;
 use crate::runtime::array::Array;
 use crate::runtime::big_int::{BigInt, SignedBigInteger};
+use crate::runtime::completion::Must;
 use crate::runtime::environment_shape::{EnvironmentShape, EnvironmentShapeCache};
 use crate::runtime::primitive_string::PrimitiveString;
 use crate::runtime::property_key::PropertyKey;
@@ -2429,7 +2430,8 @@ fn constant_value(vm: &Vm, constant: &ConstantValue) -> Value {
         ConstantValue::String(string) => {
             // String constants are interned so that comparisons with them are pointer comparisons.
             if string.length_in_code_units() > MAXIMUM_INTERNED_CONSTANT_LENGTH {
-                return Value::from_string(PrimitiveString::create(vm, string.clone()));
+                // NB: A constant is part of the source text, which is no longer than a string can be.
+                return Value::from_string(PrimitiveString::create(vm, string.clone()).must());
             }
             Value::from_string(PrimitiveString::create_interned(vm, &to_utf16_fly_string(string)))
         }

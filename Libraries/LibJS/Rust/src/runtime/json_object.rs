@@ -26,6 +26,7 @@ use crate::runtime::abstract_operations::{call, call_function_object, length_of_
 use crate::runtime::array::Array;
 use crate::runtime::big_int_object::BigIntObject;
 use crate::runtime::boolean_object::BooleanObject;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -308,8 +309,10 @@ struct StringifyShapeInfo {
 }
 
 impl StringifyShapeInfo {
-    fn new(shape: Gc<Shape>) -> Self {
+    /// The properties of the shape, unless one of their keys is too long for a string as a JSON string.
+    fn new(shape: Gc<Shape>) -> Result<Self, crate::utf16::StringTooLong> {
         let mut properties = Vec::with_capacity(shape.property_count() as usize);
+        let mut too_long = None;
         shape.for_each_property_in_insertion_order(|property_key, metadata| {
             let Some(property) = NonSymbolPropertyKey::new(property_key.clone()) else {
                 return ControlFlow::Continue(());
@@ -327,11 +330,20 @@ impl StringifyShapeInfo {
             properties.push(StringifyCachedProperty {
                 property,
                 offset: metadata.offset,
-                separator_and_serialized_key: key_builder.to_utf16_string(),
+                separator_and_serialized_key: match key_builder.to_utf16_string() {
+                    Ok(key) => key,
+                    Err(error) => {
+                        too_long = Some(error);
+                        return ControlFlow::Break(());
+                    }
+                },
             });
             ControlFlow::Continue(())
         });
-        Self { properties }
+        match too_long {
+            Some(error) => Err(error),
+            None => Ok(Self { properties }),
+        }
     }
 }
 
@@ -387,19 +399,19 @@ impl JsonStringifyCache {
     }
 
     /// What JSON.stringify knows of the objects of `shape`.
-    fn info(&self, vm: &Vm, shape: Gc<Shape>) -> Rc<StringifyShapeInfo> {
+    fn info(&self, vm: &Vm, shape: Gc<Shape>) -> Result<Rc<StringifyShapeInfo>, crate::utf16::StringTooLong> {
         let slot = Self::slot(shape);
         if let Some(entry) = &self.entries.borrow()[slot]
             && entry.shape.get() == Some(shape)
         {
-            return entry.info.clone();
+            return Ok(entry.info.clone());
         }
-        let info = Rc::new(StringifyShapeInfo::new(shape));
+        let info = Rc::new(StringifyShapeInfo::new(shape)?);
         self.entries.borrow_mut()[slot] = Some(StringifyShapeCacheEntry {
             shape: GcWeak::new(vm.heap(), shape),
             info: info.clone(),
         });
-        info
+        Ok(info)
     }
 }
 
@@ -417,15 +429,15 @@ struct StringifyState<'vm> {
 
 impl StringifyState<'_> {
     #[inline]
-    fn shape_info(&mut self, vm: &Vm, shape: Gc<Shape>) -> Rc<StringifyShapeInfo> {
+    fn shape_info(&mut self, vm: &Vm, shape: Gc<Shape>) -> ThrowCompletionOr<Rc<StringifyShapeInfo>> {
         if let Some((last_shape, info)) = &self.last_shape_info
             && *last_shape == shape
         {
-            return info.clone();
+            return Ok(info.clone());
         }
-        let info = vm.json_stringify_cache().info(vm, shape);
+        let info = vm.json_stringify_cache().info(vm, shape).or_throw(vm)?;
         self.last_shape_info = Some((shape, info.clone()));
-        info
+        Ok(info)
     }
 }
 
@@ -1007,7 +1019,7 @@ fn parse_simdjson_string<'a, T: SimdjsonValueOrDocument<'a>>(
         return Ok(Value::from_string(PrimitiveString::create(
             vm,
             Utf16String::from_utf8(candidate),
-        )));
+        )?));
     };
 
     let mut length = backslash_offset;
@@ -1021,7 +1033,7 @@ fn parse_simdjson_string<'a, T: SimdjsonValueOrDocument<'a>>(
     let Some(unescaped) = unescape_json_string(&raw[..length]) else {
         return json_malformed(vm);
     };
-    Ok(Value::from_string(PrimitiveString::create(vm, unescaped)))
+    Ok(Value::from_string(PrimitiveString::create(vm, unescaped)?))
 }
 
 fn json_property_key(
@@ -1420,7 +1432,7 @@ impl JSONObject {
         stringify_cache.last_text_length.set(state.builder.len());
         // NB: A builder that starts with UTF-16 storage keeps it, so the storage of the text itself tells whether the
         //     text needed it.
-        let text = state.builder.to_utf16_string();
+        let text = state.builder.to_utf16_string().or_throw(vm)?;
         stringify_cache
             .last_was_utf16
             .set(matches!(text.as_units(), ak::Utf16StringUnits::Utf16(_)));
@@ -1441,7 +1453,7 @@ impl JSONObject {
             return Ok(Value::UNDEFINED);
         };
 
-        Ok(Value::from_string(PrimitiveString::create(vm, string)))
+        Ok(Value::from_string(PrimitiveString::create(vm, string)?))
     }
 
     /// Throws the TypeError of a cycle if one of the objects that were pushed without a cycle check is being
@@ -1526,7 +1538,7 @@ impl JSONObject {
             && special_property_cache::known(&value.as_object(), SpecialPropertyKey::ToJson)
                 .is_some_and(|to_json| to_json.is_undefined())
         {
-            shape_info = Some(state.shape_info(vm, value.as_object().shape()));
+            shape_info = Some(state.shape_info(vm, value.as_object().shape())?);
         }
 
         // 2. If Type(value) is Object or BigInt, then
@@ -1545,7 +1557,7 @@ impl JSONObject {
             // b. If IsCallable(toJSON) is true, then
             if to_json.is_function() {
                 // i. Set value to ? Call(toJSON, value, « key »).
-                let key_string = Value::from_string(PrimitiveString::create(vm, key.to_utf16_string()));
+                let key_string = Value::from_string(PrimitiveString::create(vm, key.to_utf16_string())?);
                 value = call(vm, to_json, value, &[key_string])?;
             }
         }
@@ -1553,7 +1565,7 @@ impl JSONObject {
         // 3. If state.[[ReplacerFunction]] is not undefined, then
         if let Some(replacer_function) = state.replacer_function {
             // a. Set value to ? Call(state.[[ReplacerFunction]], holder, « key, value »).
-            let key_string = Value::from_string(PrimitiveString::create(vm, key.to_utf16_string()));
+            let key_string = Value::from_string(PrimitiveString::create(vm, key.to_utf16_string())?);
             let holder = holder.expect("a replacer function has a holder to see");
             value = call_function_object(vm, replacer_function, Value::from_object(holder), &[key_string, value])?;
         }
@@ -1577,7 +1589,7 @@ impl JSONObject {
             // c. Else if value has a [[StringData]] internal slot, then
             else if value_object.is::<StringObject>() {
                 // i. Set value to ? ToString(value).
-                value = Value::from_string(PrimitiveString::create(vm, value.to_utf16_string(vm)?));
+                value = Value::from_string(PrimitiveString::create(vm, value.to_utf16_string(vm)?)?);
             }
             // d. Else if value has a [[BooleanData]] internal slot, then
             else if let Some(boolean) = value_object.downcast::<BooleanObject>() {
@@ -1760,7 +1772,7 @@ impl JSONObject {
 
         state.builder.append_ascii("{");
         let initial_shape = object.shape();
-        let info = state.shape_info(vm, initial_shape);
+        let info = state.shape_info(vm, initial_shape)?;
         let mut first = true;
 
         for property in &info.properties {
@@ -1833,7 +1845,10 @@ impl JSONObject {
             }
         } else if state.replacer_function.is_none() && !state.has_gap && can_use_direct_property_access(&object) {
             let initial_shape = object.shape();
-            let info = shape_info.unwrap_or_else(|| state.shape_info(vm, initial_shape));
+            let info = match shape_info {
+                Some(info) => info,
+                None => state.shape_info(vm, initial_shape)?,
+            };
             for property in &info.properties {
                 if object.shape() == initial_shape && !object.get_direct(property.offset).is_accessor() {
                     let value = object.get_direct(property.offset);
@@ -2126,7 +2141,7 @@ impl JSONObject {
                     .create_data_property_or_throw(
                         vm,
                         &vm.names.source,
-                        Value::from_string(PrimitiveString::create(vm, source)),
+                        Value::from_string(PrimitiveString::create(vm, source)?),
                     )
                     .must();
             }
@@ -2197,7 +2212,7 @@ impl JSONObject {
         }
 
         // 6. Return ? Call(reviver, holder, « name, value, context »).
-        let name_string = Value::from_string(PrimitiveString::create(vm, name.to_utf16_string()));
+        let name_string = Value::from_string(PrimitiveString::create(vm, name.to_utf16_string())?);
         call_function_object(
             vm,
             reviver,
@@ -2257,7 +2272,7 @@ impl JSONObject {
             .create_data_property_or_throw(
                 vm,
                 &vm.names.rawJSON,
-                Value::from_string(PrimitiveString::create(vm, json_string)),
+                Value::from_string(PrimitiveString::create(vm, json_string)?),
             )
             .must();
 

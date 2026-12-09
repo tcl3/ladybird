@@ -155,7 +155,10 @@ pub extern "C" fn web_webidl_resolve_promise_with_string(promise: *mut c_void, v
     let vm = Vm::of_this_thread();
     // SAFETY: C++ lends a live promise.
     let promise = unsafe { promise_from_abi(promise) };
-    resolve_promise(vm, promise, Value::from_string(PrimitiveString::create(vm, value)));
+    match PrimitiveString::create(vm, value) {
+        Ok(value) => resolve_promise(vm, promise, Value::from_string(value)),
+        Err(error) => reject_promise(vm, promise, error.value()),
+    }
 }
 
 /// reject_promise() with a string, for C++, which gives up the string: https://webidl.spec.whatwg.org/#reject
@@ -164,7 +167,10 @@ pub extern "C" fn web_webidl_reject_promise_with_string(promise: *mut c_void, re
     let vm = Vm::of_this_thread();
     // SAFETY: C++ lends a live promise.
     let promise = unsafe { promise_from_abi(promise) };
-    reject_promise(vm, promise, Value::from_string(PrimitiveString::create(vm, reason)));
+    match PrimitiveString::create(vm, reason) {
+        Ok(reason) => reject_promise(vm, promise, Value::from_string(reason)),
+        Err(error) => reject_promise(vm, promise, error.value()),
+    }
 }
 
 /// resolve_promise(), for C++, with the [[Promise]] of another promise: https://webidl.spec.whatwg.org/#resolve

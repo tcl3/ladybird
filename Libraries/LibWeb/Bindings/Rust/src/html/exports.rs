@@ -10,12 +10,13 @@
 //! other processes post, and Libraries/LibWeb/HTML/Window.cpp runs the window post message steps.
 //! Libraries/LibWeb/HTML/TextTrackCue.cpp reads and updates the TextTrackCue objects that its text tracks hold.
 
+use crate::bindings::interface::string_value_or_report;
 use core::ffi::c_void;
 use core::ptr::NonNull;
 
 use ak::Utf16String;
 use libgfx_rust::image_frame::ImageFrameHandle;
-use libjs_rust::api::{PrimitiveString, RawDescriptor, Value, Vm};
+use libjs_rust::api::{RawDescriptor, Value, Vm};
 use liburl_rust::FfiOrigin;
 
 use super::broadcast_channel::{BROADCAST_CHANNEL_MESSAGE_CLASS, BroadcastChannel, BroadcastChannelMessage};
@@ -422,7 +423,10 @@ pub unsafe extern "C" fn web_rust_html_create_message_event(
     let mut event_init = MessageEventInit::new(vm);
     // SAFETY: C++ gives up the string.
     let data = unsafe { Utf16String::from_raw_owned(data) };
-    event_init.data = Value::from_string(PrimitiveString::create(vm, data));
+    // AD-HOC: Data that is too long for a string is reported, and the event has null for its data, because the caller
+    //         needs an event.
+    let realm = vm.current_realm().expect("C++ creates a message event in a realm");
+    event_init.data = string_value_or_report(vm, realm, data).unwrap_or(Value::NULL);
     // SAFETY: The caller lends the ports for the call.
     for &port in unsafe { ak::slice_from_raw_parts(ports, count) } {
         // SAFETY: Each port is a live MessagePort.

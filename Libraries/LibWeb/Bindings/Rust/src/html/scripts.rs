@@ -576,12 +576,19 @@ pub unsafe extern "C" fn web_html_create_text_module_script_record(
     let text = text.to_utf16_string();
 
     // 5. Let result be CreateTextModule(text).
-    let result = create_text_module(
-        vm,
-        new_script.settings.realm(),
-        Utf16View::of_string(&text),
-        new_script.filename(),
-    );
+    // AD-HOC: A text that is too long for a string is a parse error of the script, as a JSON module that does not
+    //         parse is.
+    let realm = new_script.settings.realm();
+    let result = with_temporary_execution_context(realm, || {
+        create_text_module(vm, realm, Utf16View::of_string(&text), new_script.filename())
+    });
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            javascript_state_of(script).set_parse_error(error.value(), None);
+            return;
+        }
+    };
 
     // 6. Set script's record to result.
     javascript_state_of(script)

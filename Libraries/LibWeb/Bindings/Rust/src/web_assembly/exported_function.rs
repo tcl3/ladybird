@@ -108,7 +108,8 @@ pub(crate) fn create_exported_function(vm: &Vm, realm: Gc<Realm>, function: Func
     );
     let configurable = PropertyAttributes::new(Attribute::CONFIGURABLE);
     object.define_direct_property(vm, &vm.names.length, Value::from_i32(arity), configurable);
-    let name_value = Value::from_string(PrimitiveString::create(vm, Utf16String::from(&name)));
+    // NB: The name is the digits of the function's index.
+    let name_value = Value::from_string(PrimitiveString::create(vm, Utf16String::from(&name)).must());
     object.define_direct_property(vm, &vm.names.name, name_value, configurable);
     object.set_initial_name(name);
 

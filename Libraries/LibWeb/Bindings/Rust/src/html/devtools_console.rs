@@ -367,7 +367,7 @@ fn printer<'vm>(
             break;
         }
     }
-    let output = output_builder.to_utf16_string();
+    let output = output_builder.to_utf16_string().unwrap_or_default();
     crate::html::debug_output::output_debug_message(log_level, Utf16View::of_string(&output));
 
     let Some(devtools_console) = devtools_console else {

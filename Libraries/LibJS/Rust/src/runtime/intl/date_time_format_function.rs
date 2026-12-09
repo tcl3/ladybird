@@ -111,6 +111,6 @@ impl DateTimeFormatFunction {
 
         // 5. Return ? FormatDateTime(dtf, x).
         let formatted = format_date_time(vm, &date_time_format, &date)?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 }

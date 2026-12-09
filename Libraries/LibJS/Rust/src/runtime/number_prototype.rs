@@ -59,8 +59,11 @@ fn this_number_value(vm: &Vm, value: Value) -> ThrowCompletionOr<Value> {
 }
 
 /// Number::toString(x) as a string value, which cannot throw for a Number.
-fn number_to_string_value(vm: &Vm, number_value: Value) -> Value {
-    Value::from_string(PrimitiveString::create(vm, number_value.to_utf16_string(vm).must()))
+fn number_to_string_value(vm: &Vm, number_value: Value) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create(
+        vm,
+        number_value.to_utf16_string(vm).must(),
+    )?))
 }
 
 impl NumberPrototype {
@@ -144,7 +147,7 @@ impl NumberPrototype {
 
         // 4. If x is not finite, return Number::toString(x).
         if !number_value.is_finite_number() {
-            return Ok(number_to_string_value(vm, number_value));
+            return number_to_string_value(vm, number_value);
         }
 
         // 5. If f < 0 or f > 100, throw a RangeError exception.
@@ -155,7 +158,7 @@ impl NumberPrototype {
         // 6-15. NB: number_prototype_algorithms::to_exponential() performs these steps.
         let fraction_digits = (!fraction_digits_value.is_undefined()).then_some(fraction_digits as u32);
         let result = number_prototype_algorithms::to_exponential(number_value.as_f64(), fraction_digits);
-        Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &result)))
+        Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &result)?))
     }
 
     // 21.1.3.3 Number.prototype.toFixed ( fractionDigits ), https://tc39.es/ecma262/#sec-number.prototype.tofixed
@@ -182,14 +185,14 @@ impl NumberPrototype {
             return Ok(Value::from_string(PrimitiveString::create(
                 vm,
                 number_value.to_utf16_string(vm)?,
-            )));
+            )?));
         }
 
         // 7-12. NB: number_prototype_algorithms::to_fixed() performs these steps, except for step 10, where x ≥ 10^21
         //       and m is ! ToString(𝔽(x)).
         match number_prototype_algorithms::to_fixed(number_value.as_f64(), fraction_digits as u32) {
-            Some(result) => Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &result))),
-            None => Ok(number_to_string_value(vm, number_value)),
+            Some(result) => Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &result)?)),
+            None => number_to_string_value(vm, number_value),
         }
     }
 
@@ -215,7 +218,7 @@ impl NumberPrototype {
 
         // 3. Return ? FormatNumeric(numberFormat, x).
         let formatted = format_numeric(&number_format, &MathematicalValue::from_value(number_value));
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 21.1.3.5 Number.prototype.toPrecision ( precision ), https://tc39.es/ecma262/#sec-number.prototype.toprecision
@@ -227,7 +230,7 @@ impl NumberPrototype {
 
         // 2. If precision is undefined, return ! ToString(x).
         if precision_value.is_undefined() {
-            return Ok(number_to_string_value(vm, number_value));
+            return number_to_string_value(vm, number_value);
         }
 
         // 3. Let p be ? ToIntegerOrInfinity(precision).
@@ -235,7 +238,7 @@ impl NumberPrototype {
 
         // 4. If x is not finite, return Number::toString(x).
         if !number_value.is_finite_number() {
-            return Ok(number_to_string_value(vm, number_value));
+            return number_to_string_value(vm, number_value);
         }
 
         // 5. If p < 1 or p > 100, throw a RangeError exception.
@@ -245,7 +248,7 @@ impl NumberPrototype {
 
         // 6-14. NB: number_prototype_algorithms::to_precision() performs these steps.
         let result = number_prototype_algorithms::to_precision(number_value.as_f64(), precision as u32);
-        Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &result)))
+        Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &result)?))
     }
 
     // 21.1.3.6 Number.prototype.toString ( [ radix ] ), https://tc39.es/ecma262/#sec-number.prototype.tostring
@@ -268,12 +271,12 @@ impl NumberPrototype {
 
         // 5. If radixMV = 10, return ! ToString(x).
         if radix_mv == 10.0 {
-            return Ok(number_to_string_value(vm, number_value));
+            return number_to_string_value(vm, number_value);
         }
 
         // 6. Return the String representation of this Number value using the radix specified by radixMV. Letters a-z are used for digits with values 10 through 35. The precise algorithm is implementation-defined, however the algorithm should be a generalization of that specified in 6.1.6.1.20.
         let result = number_prototype_algorithms::to_string_with_radix(number_value.as_f64(), radix_mv as u32);
-        Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &result)))
+        Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, &result)?))
     }
 
     // 21.1.3.7 Number.prototype.valueOf ( ), https://tc39.es/ecma262/#sec-number.prototype.valueof

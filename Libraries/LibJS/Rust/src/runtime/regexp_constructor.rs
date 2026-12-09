@@ -13,6 +13,7 @@ use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::layout_forward::RawNativeFunctionPointer;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -277,11 +278,11 @@ impl RegExpConstructor {
             .flatten()
         {
             // a. Let P be pattern.[[OriginalSource]].
-            pattern_value = Value::from_string(PrimitiveString::create(vm, regexp_pattern.pattern()));
+            pattern_value = Value::from_string(PrimitiveString::create(vm, regexp_pattern.pattern())?);
 
             // b. If flags is undefined, let F be pattern.[[OriginalFlags]].
             if flags.is_undefined() {
-                flags_value = Value::from_string(PrimitiveString::create(vm, regexp_pattern.flags()));
+                flags_value = Value::from_string(PrimitiveString::create(vm, regexp_pattern.flags())?);
             }
             // c. Else, let F be flags.
             else {
@@ -367,8 +368,8 @@ impl RegExpConstructor {
         // 5. Return escaped.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            escaped.to_utf16_string(),
-        )))
+            escaped.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 22.2.5.3 get RegExp [ %Symbol.species% ], https://tc39.es/ecma262/#sec-get-regexp-@@species
@@ -542,7 +543,7 @@ fn encode_for_regexp_escape(code_point: u32) -> Utf16String {
         let mut builder = Utf16StringBuilder::new();
         builder.append_ascii("\\");
         builder.append_code_point(code_point);
-        return builder.to_utf16_string();
+        return builder.to_utf16_string().expect("the escape of a code point is short");
     }
 
     // 2. Else if c is the code point listed in some cell of the “Code Point” column of Table 63, then
@@ -586,5 +587,5 @@ fn encode_for_regexp_escape(code_point: u32) -> Utf16String {
     // 6. Return UTF16EncodeCodePoint(c).
     let mut builder = Utf16StringBuilder::new();
     builder.append_code_point(code_point);
-    builder.to_utf16_string()
+    builder.to_utf16_string().expect("the escape of a code point is short")
 }

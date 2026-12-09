@@ -384,7 +384,7 @@ pub fn set_legacy_regexp_static_property(
     // 4. Set the value of the internal slot of C named internalSlotName to strVal.
     property_setter(
         constructor.legacy_static_properties(),
-        PrimitiveString::create(vm, string_value),
+        PrimitiveString::create(vm, string_value)?,
     );
 
     Ok(())

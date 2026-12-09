@@ -118,7 +118,7 @@ pub unsafe extern "C" fn web_rust_rtc_resolve_promise_with_session_description_i
         RTCSdpType::Answer => "answer",
         RTCSdpType::Rollback => "rollback",
     };
-    let type_value = Value::from_string(PrimitiveString::create_from_ascii(vm, type_name.as_bytes()));
+    let type_value = Value::from_string(PrimitiveString::create_from_static(vm, type_name));
     set_dictionary_member(&cx, init, &PropertyKey::from_utf8("type"), type_value).must();
     let sdp_value = sdp.to_js(&cx).must();
     set_dictionary_member(&cx, init, &PropertyKey::from_utf8("sdp"), sdp_value).must();

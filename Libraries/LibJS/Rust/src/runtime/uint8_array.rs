@@ -14,6 +14,7 @@ use crate::runtime::abstract_operations::{
     checked_js_string_length_product, checked_js_string_length_sum, get_options_object,
 };
 use crate::runtime::array_buffer::{ArrayBuffer, Order, Shared};
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, Throw, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -481,7 +482,7 @@ impl Uint8ArrayPrototypeHelpers {
         let out_ascii = ak::encode_base64(&to_encode, alphabet, omit_padding);
 
         // 11. Return CodePointsToString(outAscii).
-        Ok(Value::from_string(PrimitiveString::create(vm, out_ascii)))
+        Ok(Value::from_string(PrimitiveString::create(vm, out_ascii)?))
     }
 
     // 23.3.2.4 Uint8Array.prototype.toHex ( ), https://tc39.es/ecma262/#sec-uint8array.prototype.tohex
@@ -518,7 +519,10 @@ impl Uint8ArrayPrototypeHelpers {
         }
 
         // 6. Return out.
-        Ok(Value::from_string(PrimitiveString::create(vm, out.to_utf16_string())))
+        Ok(Value::from_string(PrimitiveString::create(
+            vm,
+            out.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 }
 

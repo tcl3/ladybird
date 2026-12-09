@@ -16,6 +16,7 @@ use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::runtime::abstract_operations::{OptionDefault, OptionType, get_option, get_options_object};
 use crate::runtime::array::Array;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::date::TimeZoneIdentifier;
 use crate::runtime::error::ErrorKind;
@@ -198,12 +199,12 @@ pub fn to_ascii_uppercase(string: Utf16View<'_>) -> Utf16String {
 }
 
 /// CreateArrayFromList of a list of strings.
-pub fn create_array_from_string_list(vm: &Vm, realm: Gc<Realm>, list: &[Utf16String]) -> Gc<Array> {
+pub fn create_array_from_string_list(vm: &Vm, realm: Gc<Realm>, list: &[Utf16String]) -> ThrowCompletionOr<Gc<Array>> {
     let values = MarkedVec::new(vm);
     for string in list {
-        values.push(Value::from_string(PrimitiveString::create(vm, string.clone())));
+        values.push(Value::from_string(PrimitiveString::create(vm, string.clone())?));
     }
-    Array::create_from_list(vm, realm, &values)
+    Ok(Array::create_from_list(vm, realm, &values))
 }
 
 fn contains_duplicate_variant(variants: &[Utf16String]) -> bool {
@@ -574,7 +575,9 @@ pub fn lookup_matching_locale_by_prefix(requested_locales: &[Utf16String]) -> Op
             extension = Some(extensions.remove(0));
 
             // ii. Set locale to the String value that is locale with any Unicode locale extension sequences removed.
-            locale = locale_id.to_utf16_string();
+            locale = locale_id
+                .to_utf16_string()
+                .expect("a locale without some of its subtags is shorter than the string it was parsed from");
         }
 
         // c. Let prefix be locale.
@@ -632,7 +635,7 @@ pub fn insert_unicode_extension_and_canonicalize(
         .push(Extension::Locale(LocaleExtension { attributes, keywords }));
 
     // 10. Return CanonicalizeUnicodeLocaleId(newLocale).
-    let locale_string = locale.to_utf16_string();
+    let locale_string = locale.to_utf16_string().or_throw(vm)?;
     canonicalize_unicode_locale_id(vm, Utf16View::of_string(&locale_string))
 }
 
@@ -1016,7 +1019,7 @@ pub fn filter_locales(
     }
 
     // 5. Return CreateArrayFromList(subset).
-    Ok(create_array_from_string_list(vm, realm, &subset))
+    create_array_from_string_list(vm, realm, &subset)
 }
 
 // 9.2.11 CoerceOptionsToObject ( options ), https://tc39.es/ecma402/#sec-coerceoptionstoobject

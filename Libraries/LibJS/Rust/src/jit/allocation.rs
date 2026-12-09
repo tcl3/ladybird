@@ -252,7 +252,7 @@ fn header_of<T: Extends<CellHeader>>(cell: Gc<T>) -> Gc<CellHeader> {
 
 /// The image of a new rope string, with null halves.
 fn rope_image(vm: &Vm, snapshot: &mut SnapshotWriter) -> Option<CellImage> {
-    let half = PrimitiveString::create_from_utf8(vm, "ropes are made of two halves");
+    let half = PrimitiveString::create_from_static(vm, "ropes are made of two halves");
     let rope = PrimitiveString::create_from_concatenation(vm, half, half).must();
     assert!(class_of(rope).is_subclass_of(RopeString::CLASS));
     let image = cell_image(snapshot, rope, size_of::<RopeString>())?;

@@ -141,7 +141,7 @@ fn create_key_algorithm_object(cx: &CallContext, name: &Utf16String) -> WebIdlRe
     object.create_data_property_or_throw(
         cx.vm(),
         &PropertyKey::from_utf8("name"),
-        Value::from_string(PrimitiveString::create(cx.vm(), name.clone())),
+        Value::from_string(PrimitiveString::create(cx.vm(), name.clone())?),
     )?;
     Ok(object)
 }
@@ -197,7 +197,7 @@ fn create_algorithm_object(cx: &CallContext, algorithm: &InternalAlgorithmData) 
             object.create_data_property_or_throw(
                 vm,
                 &PropertyKey::from_utf8("namedCurve"),
-                Value::from_string(PrimitiveString::create(vm, named_curve.clone())),
+                Value::from_string(PrimitiveString::create(vm, named_curve.clone())?),
             )?;
             Ok(object)
         }
@@ -340,10 +340,8 @@ impl CryptoKey {
             let vm = cx.vm();
             let values = MarkedVec::new(vm);
             for usage in self.key_usages.borrow().iter() {
-                values.push(Value::from_string(PrimitiveString::create_from_ascii(
-                    vm,
-                    KEY_USAGES[*usage as usize],
-                )));
+                let usage = core::str::from_utf8(KEY_USAGES[*usage as usize]).expect("a key usage is ASCII");
+                values.push(Value::from_string(PrimitiveString::create_from_static(vm, usage)));
             }
             let usages = CellRoot::new(Array::create_from_list(vm, cx.realm(), &values));
             usages.cell().set_integrity_level(vm, IntegrityLevel::Frozen).must();

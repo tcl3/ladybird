@@ -3318,7 +3318,7 @@ fn create_algorithm_dictionary(vm: &Vm, realm: Gc<Realm>, name: &Utf16String) ->
     dictionary.create_data_property(
         vm,
         &PropertyKey::from_utf8("name"),
-        Value::from_string(PrimitiveString::create(vm, name.clone())),
+        Value::from_string(PrimitiveString::create(vm, name.clone())?),
         None,
         None,
     )?;

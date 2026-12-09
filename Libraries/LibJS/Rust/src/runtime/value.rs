@@ -445,7 +445,7 @@ impl Value {
                 };
 
                 // iv. Let result be ? Call(exoticToPrim, input, « hint »).
-                let hint_string = Value::from_string(PrimitiveString::create_from_utf8(vm, hint));
+                let hint_string = Value::from_string(PrimitiveString::create_from_utf8(vm, hint)?);
                 let result = call_function_object(vm, exotic_to_primitive, self, &[hint_string])?;
 
                 // v. If result is not an Object, return result.
@@ -919,7 +919,7 @@ impl Value {
             ));
         }
         let string = self.to_utf16_string(vm)?;
-        Ok(PrimitiveString::create(vm, string))
+        PrimitiveString::create(vm, string)
     }
 
     // 7.1.17 ToString ( argument ), https://tc39.es/ecma262/#sec-tostring

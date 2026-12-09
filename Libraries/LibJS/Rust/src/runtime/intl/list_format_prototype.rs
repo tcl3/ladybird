@@ -57,7 +57,7 @@ impl ListFormatPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.ListFormat")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.ListFormat")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -112,21 +112,21 @@ impl ListFormatPrototype {
             .create_data_property_or_throw(
                 vm,
                 &names.locale,
-                Value::from_string(PrimitiveString::create(vm, list_format.locale())),
+                Value::from_string(PrimitiveString::create(vm, list_format.locale())?),
             )
             .must();
         options
             .create_data_property_or_throw(
                 vm,
                 &names.type_,
-                Value::from_string(PrimitiveString::create_from_utf8(vm, list_format.type_string())),
+                Value::from_string(PrimitiveString::create_from_utf8(vm, list_format.type_string())?),
             )
             .must();
         options
             .create_data_property_or_throw(
                 vm,
                 &names.style,
-                Value::from_string(PrimitiveString::create_from_utf8(vm, list_format.style_string())),
+                Value::from_string(PrimitiveString::create_from_utf8(vm, list_format.style_string())?),
             )
             .must();
 
@@ -147,7 +147,7 @@ impl ListFormatPrototype {
 
         // 4. Return ! FormatList(lf, stringList).
         let formatted = format_list(&list_format, &string_list);
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 14.3.4 Intl.ListFormat.prototype.formatToParts ( list ), https://tc39.es/ecma402/#sec-Intl.ListFormat.prototype.formatToParts
@@ -162,6 +162,10 @@ impl ListFormatPrototype {
         let string_list = string_list_from_iterable(vm, list)?;
 
         // 4. Return ! FormatListToParts(lf, stringList).
-        Ok(Value::from_object(format_list_to_parts(vm, &list_format, &string_list)))
+        Ok(Value::from_object(format_list_to_parts(
+            vm,
+            &list_format,
+            &string_list,
+        )?))
     }
 }

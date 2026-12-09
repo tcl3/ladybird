@@ -18,6 +18,7 @@ use crate::bytecode::executable_data::{PendingClassBlueprint, PendingClassElemen
 use crate::gc::defer_gc::DeferGc;
 use crate::interpreter::vm::Vm;
 use crate::layout::value::Value;
+use crate::runtime::completion::Must;
 use crate::runtime::primitive_string::PrimitiveString;
 use crate::source_code::SourceCode;
 
@@ -85,7 +86,10 @@ impl ClassBlueprint {
             PendingLiteralValue::Boolean(true) => Value::TRUE,
             PendingLiteralValue::Boolean(false) => Value::FALSE,
             PendingLiteralValue::Null => Value::NULL,
-            PendingLiteralValue::String(string) => Value::from_string(PrimitiveString::create(vm, string.clone())),
+            // NB: A literal is part of the source text, which is no longer than a string can be.
+            PendingLiteralValue::String(string) => {
+                Value::from_string(PrimitiveString::create(vm, string.clone()).must())
+            }
         });
         ClassElementDescriptor {
             kind: element.kind,

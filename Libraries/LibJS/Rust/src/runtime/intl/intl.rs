@@ -151,7 +151,7 @@ impl Intl {
             vm,
             realm,
             &locale_list,
-        )))
+        )?))
     }
 
     // 8.3.2 Intl.supportedValuesOf ( key ), https://tc39.es/ecma402/#sec-intl.supportedvaluesof
@@ -203,7 +203,7 @@ impl Intl {
         };
 
         // 9. Return CreateArrayFromList( list ).
-        Ok(Value::from_object(create_array_from_string_list(vm, realm, &list)))
+        Ok(Value::from_object(create_array_from_string_list(vm, realm, &list)?))
     }
 }
 

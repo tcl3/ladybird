@@ -10,6 +10,7 @@ use core::cell::{Ref as CellRef, RefCell};
 use core::ffi::c_void;
 use core::ops::Deref;
 use core::ptr::NonNull;
+use libjs_rust::api::string_of_utf8;
 
 use ak::{Utf16String, Utf16StringUnits};
 use encoding_rs::UTF_8;
@@ -539,10 +540,10 @@ impl Blob {
             let text = unsafe {
                 BufferSource::ArrayBuffer(bytes).with_bytes(|bytes| {
                     let (text, _) = UTF_8.decode_with_bom_removal(bytes);
-                    Utf16String::from_utf8(&text)
+                    string_of_utf8(&text)
                 })
             };
-            Ok(Value::from_string(PrimitiveString::create(cx.vm(), text)))
+            Ok(Value::from_string(PrimitiveString::create(cx.vm(), text?)?))
         }))
     }
 

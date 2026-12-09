@@ -60,7 +60,7 @@ impl RelativeTimeFormatPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.RelativeTimeFormat")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.RelativeTimeFormat")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -115,7 +115,7 @@ impl RelativeTimeFormatPrototype {
             .create_data_property_or_throw(
                 vm,
                 &names.locale,
-                Value::from_string(PrimitiveString::create(vm, relative_time_format.locale())),
+                Value::from_string(PrimitiveString::create(vm, relative_time_format.locale())?),
             )
             .must();
         options
@@ -125,7 +125,7 @@ impl RelativeTimeFormatPrototype {
                 Value::from_string(PrimitiveString::create_from_utf8(
                     vm,
                     relative_time_format.style_string(),
-                )),
+                )?),
             )
             .must();
         options
@@ -135,14 +135,14 @@ impl RelativeTimeFormatPrototype {
                 Value::from_string(PrimitiveString::create_from_utf8(
                     vm,
                     relative_time_format.numeric_string(),
-                )),
+                )?),
             )
             .must();
         options
             .create_data_property_or_throw(
                 vm,
                 &names.numberingSystem,
-                Value::from_string(PrimitiveString::create(vm, relative_time_format.numbering_system())),
+                Value::from_string(PrimitiveString::create(vm, relative_time_format.numbering_system())?),
             )
             .must();
 
@@ -164,7 +164,7 @@ impl RelativeTimeFormatPrototype {
 
         // 5. Return ? FormatRelativeTime(relativeTimeFormat, value, unit).
         let formatted = format_relative_time(vm, &relative_time_format, value.as_f64(), Utf16View::of_string(&unit))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 18.3.4 Intl.RelativeTimeFormat.prototype.formatToParts ( value, unit ), https://tc39.es/ecma402/#sec-Intl.RelativeTimeFormat.prototype.formatToParts

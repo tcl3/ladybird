@@ -418,7 +418,7 @@ fn set_time_zone_environment_variable(time_zone: &CStr) -> Result<(), String> {
 
 fn set_time_zone(vm: &Vm) -> ThrowCompletionOr<Value> {
     let current_time_zone = unicode_time_zone::current_time_zone();
-    let current_time_zone_string = PrimitiveString::create(vm, current_time_zone);
+    let current_time_zone_string = PrimitiveString::create(vm, current_time_zone)?;
     let time_zone = vm.argument(0).to_utf16_string(vm)?;
 
     if let Err(error) = set_current_time_zone(Utf16View::of_string(&time_zone)) {

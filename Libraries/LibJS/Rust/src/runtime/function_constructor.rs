@@ -16,6 +16,7 @@ use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::parser_error::ParserError;
 use crate::runtime::abstract_operations::{IntrinsicDefaultPrototype, get_prototype_from_constructor};
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::error::ErrorKind;
 use crate::runtime::function_object::FunctionObject;
@@ -189,7 +190,7 @@ impl FunctionConstructor {
         source_text.extend("\n) {".encode_utf16());
         source_text.extend_from_slice(&body_parse_string);
         source_text.push(u16::from(b'}'));
-        let source_text = Utf16String::from_utf16(&source_text);
+        let source_text = crate::utf16::string_of_code_units(&source_text).or_throw(vm)?;
 
         // 16. Perform ? HostEnsureCanCompileStrings(currentRealm, parameterStrings, bodyString, sourceString, FUNCTION, parameterArgs, bodyArg).
         vm.host_ensure_can_compile_strings()(

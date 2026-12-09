@@ -21,6 +21,7 @@ use crate::runtime::abstract_operations::{
     get_substitution, require_object_coercible,
 };
 use crate::runtime::array::Array;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::error::ErrorKind;
 use crate::runtime::error_types::ErrorType;
@@ -75,12 +76,12 @@ fn primitive_string_from(vm: &Vm) -> ThrowCompletionOr<Gc<PrimitiveString>> {
     this_value.to_primitive_string(vm)
 }
 
-fn string_value(vm: &Vm, string: Utf16String) -> Value {
-    Value::from_string(PrimitiveString::create(vm, string))
+fn string_value(vm: &Vm, string: Utf16String) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create(vm, string)?))
 }
 
 fn empty_string_value(vm: &Vm) -> Value {
-    string_value(vm, Utf16String::default())
+    Value::from_string(vm.empty_string())
 }
 
 fn substring_value(vm: &Vm, string: Gc<PrimitiveString>, code_unit_offset: usize, code_unit_length: usize) -> Value {
@@ -252,27 +253,27 @@ impl StringPrototype {
     }
 
     /// `S.toLowerCase()` of the string `S`, which runs no code.
-    pub fn to_lowercase_string(vm: &Vm, string: Gc<PrimitiveString>) -> Value {
+    pub fn to_lowercase_string(vm: &Vm, string: Gc<PrimitiveString>) -> ThrowCompletionOr<Value> {
         let utf16_string = string.utf16_string();
         let view = Utf16View::of_string(&utf16_string);
         // OPTIMIZATION: An ASCII string without uppercase letters is its own lowercase form.
         if let Utf16View::Ascii(units) = view
             && !units.iter().any(u8::is_ascii_uppercase)
         {
-            return Value::from_string(string);
+            return Ok(Value::from_string(string));
         }
         string_value(vm, view.to_lowercase())
     }
 
     /// `S.toUpperCase()` of the string `S`, which runs no code.
-    pub fn to_uppercase_string(vm: &Vm, string: Gc<PrimitiveString>) -> Value {
+    pub fn to_uppercase_string(vm: &Vm, string: Gc<PrimitiveString>) -> ThrowCompletionOr<Value> {
         let utf16_string = string.utf16_string();
         let view = Utf16View::of_string(&utf16_string);
         // OPTIMIZATION: An ASCII string without lowercase letters is its own uppercase form.
         if let Utf16View::Ascii(units) = view
             && !units.iter().any(u8::is_ascii_lowercase)
         {
-            return Value::from_string(string);
+            return Ok(Value::from_string(string));
         }
         string_value(vm, view.to_uppercase())
     }
@@ -927,7 +928,7 @@ impl StringPrototype {
         let normalized = normalize(string.utf16_string_view(), form);
 
         // 7. Return ns.
-        Ok(Value::from_string(PrimitiveString::create(vm, normalized)))
+        Ok(Value::from_string(PrimitiveString::create(vm, normalized)?))
     }
 
     // 22.1.3.16 String.prototype.padEnd ( maxLength [ , fillString ] ), https://tc39.es/ecma262/#sec-string.prototype.padend
@@ -1003,7 +1004,7 @@ impl StringPrototype {
         // 6. Return the String value that is made from n copies of S appended together.
         let mut builder = Utf16StringBuilder::new();
         builder.append_repeated(string_view, count);
-        Ok(string_value(vm, builder.to_utf16_string()))
+        string_value(vm, builder.to_utf16_string().or_throw(vm)?)
     }
 
     // 22.1.3.19 String.prototype.replace ( searchValue, replaceValue ), https://tc39.es/ecma262/#sec-string.prototype.replace
@@ -1098,7 +1099,7 @@ impl StringPrototype {
             return Ok(Value::from_string(PrimitiveString::create_from_views(
                 vm,
                 &[preceding, replacement_view, following],
-            )));
+            )?));
         }
 
         // 13. Else,
@@ -1130,7 +1131,7 @@ impl StringPrototype {
             return Ok(Value::from_string(PrimitiveString::create_from_views(
                 vm,
                 &[preceding, replace_view, following],
-            )));
+            )?));
         }
 
         // b. Let captures be a new empty List.
@@ -1156,7 +1157,7 @@ impl StringPrototype {
         Ok(Value::from_string(PrimitiveString::create_from_views(
             vm,
             &[preceding, replacement_view, following],
-        )))
+        )?))
     }
 
     // 22.1.3.20 String.prototype.replaceAll ( searchValue, replaceValue ), https://tc39.es/ecma262/#sec-string.prototype.replaceall
@@ -1282,7 +1283,7 @@ impl StringPrototype {
                     return Ok(Value::from_string(PrimitiveString::create_from_views(
                         vm,
                         &[preceding, replace_view, following],
-                    )));
+                    )?));
                 }
                 if preserved_length + added_length == 0 {
                     return Ok(Value::from_string(vm.empty_string()));
@@ -1309,7 +1310,7 @@ impl StringPrototype {
                 return Ok(Value::from_string(PrimitiveString::create(
                     vm,
                     Utf16String::from_units_concatenation(pieces),
-                )));
+                )?));
             }
         }
 
@@ -1381,7 +1382,7 @@ impl StringPrototype {
         }
 
         // 16. Return result.
-        Ok(string_value(vm, result.to_utf16_string()))
+        string_value(vm, result.to_utf16_string().or_throw(vm)?)
     }
 
     // 22.1.3.21 String.prototype.search ( regexp ), https://tc39.es/ecma262/#sec-string.prototype.search
@@ -1736,7 +1737,7 @@ impl StringPrototype {
 
         // 3. Return ? TransformCase(S, locales, lower).
         let transformed = transform_case(vm, &string.utf16_string(), locales, TargetCase::Lower)?;
-        Ok(string_value(vm, transformed))
+        string_value(vm, transformed)
     }
 
     // 22.1.3.27 String.prototype.toLocaleUpperCase ( [ reserved1 [ , reserved2 ] ] ), https://tc39.es/ecma262/#sec-string.prototype.tolocaleuppercase
@@ -1750,7 +1751,7 @@ impl StringPrototype {
 
         // 3. Return ? TransformCase(S, locales, upper).
         let transformed = transform_case(vm, &string.utf16_string(), locales, TargetCase::Upper)?;
-        Ok(string_value(vm, transformed))
+        string_value(vm, transformed)
     }
 
     // 22.1.3.28 String.prototype.toLowerCase ( ), https://tc39.es/ecma262/#sec-string.prototype.tolowercase
@@ -1763,7 +1764,7 @@ impl StringPrototype {
         // 4. Let lowerText be the result of toLowercase(sText), according to the Unicode Default Case Conversion algorithm.
         // 5. Let L be CodePointsToString(lowerText).
         // 6. Return L.
-        Ok(Self::to_lowercase_string(vm, string))
+        Self::to_lowercase_string(vm, string)
     }
 
     // 22.1.3.29 String.prototype.toString ( ), https://tc39.es/ecma262/#sec-string.prototype.tostring
@@ -1777,7 +1778,7 @@ impl StringPrototype {
         // This method interprets a String value as a sequence of UTF-16 encoded code points, as described in 6.1.4.
         // It behaves in exactly the same way as String.prototype.toLowerCase, except that the String is mapped using the toUppercase algorithm of the Unicode Default Case Conversion.
         let string = primitive_string_from(vm)?;
-        Ok(Self::to_uppercase_string(vm, string))
+        Self::to_uppercase_string(vm, string)
     }
 
     // 22.1.3.31 String.prototype.toWellFormed ( ), https://tc39.es/ecma262/#sec-string.prototype.towellformed
@@ -1796,7 +1797,7 @@ impl StringPrototype {
         //     c. Else,
         //         i. Set result to the string-concatenation of result and UTF16EncodeCodePoint(cp.[[CodePoint]]).
         //     d. Set k to k + cp.[[CodeUnitCount]].
-        Ok(string_value(vm, to_well_formed(&string.utf16_string())))
+        string_value(vm, to_well_formed(&string.utf16_string()))
     }
 
     // 22.1.3.32 String.prototype.trim ( ), https://tc39.es/ecma262/#sec-string.prototype.trim
@@ -2145,7 +2146,7 @@ fn pad_string(
     if placement == PadPlacement::Start {
         builder.append(Utf16View::of_string(&string));
     }
-    Ok(string_value(vm, builder.to_utf16_string()))
+    string_value(vm, builder.to_utf16_string().or_throw(vm)?)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2295,7 +2296,7 @@ fn create_html(vm: &Vm, string: Value, tag: &str, attribute: &str, value: Value)
     builder.append_ascii(">");
 
     // 8. Return p4.
-    Ok(string_value(vm, builder.to_utf16_string()))
+    string_value(vm, builder.to_utf16_string().or_throw(vm)?)
 }
 
 /// OPTIMIZATION: The substrings of String.prototype.split, the first few of them on the stack, which the collector scans,

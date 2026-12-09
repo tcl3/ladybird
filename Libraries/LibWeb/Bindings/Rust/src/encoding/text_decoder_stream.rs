@@ -150,7 +150,7 @@ fn enqueue_output_chunk(cx: &CallContext, transform: Ref<TransformStream>, outpu
         TransformStream::enqueue(
             transform,
             cx.vm(),
-            Value::from_string(PrimitiveString::create(cx.vm(), output_chunk)),
+            Value::from_string(PrimitiveString::create(cx.vm(), output_chunk)?),
         )?;
     }
     Ok(())

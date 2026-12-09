@@ -108,7 +108,7 @@ impl DateConstructor {
         Ok(Value::from_string(PrimitiveString::create(
             vm,
             to_date_string(system_utc_epoch_milliseconds()),
-        )))
+        )?))
     }
 
     // 21.4.2.1 Date ( ...values ), https://tc39.es/ecma262/#sec-date

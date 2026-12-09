@@ -1189,7 +1189,13 @@ pub extern "C" fn web_rust_service_worker_cache_operation_finished_with_names(
         let values = MarkedVec::with_capacity(vm, names.as_slice().len());
         for name in names.as_slice() {
             let name = Utf16String::from_utf16(name.as_slice());
-            values.push(Value::from_string(PrimitiveString::create(vm, name)));
+            match PrimitiveString::create(vm, name) {
+                Ok(name) => values.push(Value::from_string(name)),
+                Err(error) => {
+                    reject_promise(vm, request.promise, error.value());
+                    return;
+                }
+            }
         }
         let array = Array::create_from_list(vm, realm, &values);
         resolve_promise(vm, request.promise, Value::from_object(array.upcast::<Object>()));

@@ -294,7 +294,7 @@ fn keyframe_member(vm: &Vm, keyframe_object: Gc<Object>, name: &str, default: Op
     let value = keyframe_object.get(vm, &PropertyKey::from_utf8(name))?;
     Ok(match default {
         Some(default) if value.is_undefined() => {
-            Value::from_string(PrimitiveString::create(vm, Utf16String::from_ascii(default)))
+            Value::from_string(PrimitiveString::create(vm, Utf16String::from_ascii(default))?)
         }
         _ => value,
     })
@@ -1232,7 +1232,7 @@ impl KeyframeEffect {
 
         // NB: The getKeyframes() algorithm returns a fresh sequence of fresh objects on every invocation.
         let keyframes = MarkedVec::new(vm);
-        let string = |string: Utf16String| Value::from_string(PrimitiveString::create(vm, string));
+        let string = |string: Utf16String| PrimitiveString::create(vm, string).map(Value::from_string);
         for keyframe in reflected_keyframes {
             let object = Object::create(vm, realm, Some(realm.intrinsics().object_prototype(vm)));
             keyframes.push(object);
@@ -1247,13 +1247,13 @@ impl KeyframeEffect {
                 &PropertyKey::from_utf8("computedOffset"),
                 Value::from_f64(keyframe.computed_offset),
             )?;
-            set(&PropertyKey::from_utf8("easing"), string(keyframe.easing))?;
+            set(&PropertyKey::from_utf8("easing"), string(keyframe.easing)?)?;
             set(
                 &PropertyKey::from_utf8("composite"),
-                string(Utf16String::from_ascii(keyframe.composite.as_bytes())),
+                string(Utf16String::from_ascii(keyframe.composite.as_bytes()))?,
             )?;
             for (key, value) in keyframe.properties {
-                set(&PropertyKey::from_utf16_string(&key), string(value))?;
+                set(&PropertyKey::from_utf16_string(&key), string(value)?)?;
             }
         }
         Ok(keyframes)

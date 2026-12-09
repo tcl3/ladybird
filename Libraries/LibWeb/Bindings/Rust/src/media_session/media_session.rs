@@ -360,10 +360,7 @@ pub extern "C" fn web_rust_media_session_run_action_handler(
     };
     set(
         "action",
-        Value::from_string(PrimitiveString::create_from_ascii(
-            vm,
-            details.action.as_str().as_bytes(),
-        )),
+        Value::from_string(PrimitiveString::create_from_static(vm, details.action.as_str())),
     );
     if details.has_seek_offset {
         set("seekOffset", Value::from_f64(details.seek_offset));

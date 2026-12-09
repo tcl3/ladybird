@@ -163,7 +163,7 @@ impl BigFraction {
             }
         }
 
-        builder.to_utf16_string()
+        builder.to_utf16_string().expect("the digits of a number are few")
     }
 
     fn reduce(&mut self) {

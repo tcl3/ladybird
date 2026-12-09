@@ -86,8 +86,8 @@ fn typed_this_zoned_date_time(vm: &Vm) -> ThrowCompletionOr<Gc<ZonedDateTime>> {
     typed_this_object::<ZonedDateTime>(vm, "Temporal.ZonedDateTime")
 }
 
-fn string_value(vm: &Vm, string: &str) -> Value {
-    Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(string)))
+fn string_value(vm: &Vm, string: &str) -> ThrowCompletionOr<Value> {
+    Ok(Value::from_string(PrimitiveString::create_from_utf8(vm, string)?))
 }
 
 /// GetISODateTimeFor(zonedDateTime.[[TimeZone]], zonedDateTime.[[EpochNanoseconds]]).
@@ -125,7 +125,7 @@ impl ZonedDateTimePrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Temporal.ZonedDateTime")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Temporal.ZonedDateTime")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -290,7 +290,7 @@ impl ZonedDateTimePrototype {
         Ok(Value::from_string(PrimitiveString::create(
             vm,
             zoned_date_time.calendar(),
-        )))
+        )?))
     }
 
     // 6.3.4 get Temporal.ZonedDateTime.prototype.timeZoneId, https://tc39.es/proposal-temporal/#sec-get-temporal.zoneddatetime.prototype.timezoneid
@@ -303,7 +303,7 @@ impl ZonedDateTimePrototype {
         Ok(Value::from_string(PrimitiveString::create(
             vm,
             zoned_date_time.time_zone(),
-        )))
+        )?))
     }
 
     // 6.3.5 get Temporal.ZonedDateTime.prototype.era, https://tc39.es/proposal-temporal/#sec-get-temporal.zoneddatetime.prototype.era
@@ -324,7 +324,7 @@ impl ZonedDateTimePrototype {
         };
 
         // 6. Return 𝔽(result).
-        Ok(Value::from_string(PrimitiveString::create(vm, result)))
+        Ok(Value::from_string(PrimitiveString::create(vm, result)?))
     }
 
     // 6.3.6 get Temporal.ZonedDateTime.prototype.eraYear, https://tc39.es/proposal-temporal/#sec-get-temporal.zoneddatetime.prototype.erayear
@@ -389,7 +389,7 @@ impl ZonedDateTimePrototype {
         Ok(Value::from_string(PrimitiveString::create(
             vm,
             calendar_date_of(&zoned_date_time, &iso_date_time).month_code,
-        )))
+        )?))
     }
 
     // 6.3.10 get Temporal.ZonedDateTime.prototype.day, https://tc39.es/proposal-temporal/#sec-get-temporal.zoneddatetime.prototype.day
@@ -719,7 +719,7 @@ impl ZonedDateTimePrototype {
         );
 
         // 4. Return FormatUTCOffsetNanoseconds(offsetNanoseconds).
-        Ok(string_value(vm, &format_utc_offset_nanoseconds(offset_nanoseconds)))
+        string_value(vm, &format_utc_offset_nanoseconds(offset_nanoseconds))
     }
 
     // 6.3.31 Temporal.ZonedDateTime.prototype.with ( temporalZonedDateTimeLike [ , options ] ), https://tc39.es/proposal-temporal/#sec-temporal.zoneddatetime.prototype.with
@@ -1276,7 +1276,7 @@ impl ZonedDateTimePrototype {
         let precision = to_seconds_string_precision_record(smallest_unit, digits);
 
         // 14. Return TemporalZonedDateTimeToString(zonedDateTime, precision.[[Precision]], showCalendar, showTimeZone, showOffset, precision.[[Increment]], precision.[[Unit]], roundingMode).
-        Ok(string_value(
+        string_value(
             vm,
             &temporal_zoned_date_time_to_string(
                 &zoned_date_time,
@@ -1288,7 +1288,7 @@ impl ZonedDateTimePrototype {
                 precision.unit,
                 rounding_mode,
             ),
-        ))
+        )
     }
 
     // 6.3.42 Temporal.ZonedDateTime.prototype.toLocaleString ( [ locales [ , options ] ] ), https://tc39.es/proposal-temporal/#sec-temporal.zoneddatetime.prototype.tolocalestring
@@ -1336,7 +1336,7 @@ impl ZonedDateTimePrototype {
 
         // 6. Return ? FormatDateTime(dateTimeFormat, instant).
         let formatted = format_date_time(vm, &date_time_format, &FormattableDateTime::Instant(instant))?;
-        Ok(Value::from_string(PrimitiveString::create(vm, formatted)))
+        Ok(Value::from_string(PrimitiveString::create(vm, formatted)?))
     }
 
     // 6.3.43 Temporal.ZonedDateTime.prototype.toJSON ( ), https://tc39.es/proposal-temporal/#sec-temporal.zoneddatetime.prototype.tojson
@@ -1346,7 +1346,7 @@ impl ZonedDateTimePrototype {
         let zoned_date_time = typed_this_zoned_date_time(vm)?;
 
         // 3. Return TemporalZonedDateTimeToString(zonedDateTime, AUTO, AUTO, AUTO, AUTO).
-        Ok(string_value(
+        string_value(
             vm,
             &temporal_zoned_date_time_to_string(
                 &zoned_date_time,
@@ -1358,7 +1358,7 @@ impl ZonedDateTimePrototype {
                 Unit::Nanosecond,
                 RoundingMode::Trunc,
             ),
-        ))
+        )
     }
 
     // 6.3.44 Temporal.ZonedDateTime.prototype.valueOf ( ), https://tc39.es/proposal-temporal/#sec-temporal.zoneddatetime.prototype.valueof

@@ -1240,7 +1240,7 @@ fn load_ini_impl(vm: &Vm) -> ThrowCompletionOr<Value> {
             group_object.define_direct_property(
                 vm,
                 &PropertyKey::from_utf16_string(&utf16_from_utf8(entry_key)),
-                Value::from_string(PrimitiveString::create(vm, utf16_from_utf8(entry))),
+                Value::from_string(PrimitiveString::create(vm, utf16_from_utf8(entry))?),
                 attributes,
             );
         }

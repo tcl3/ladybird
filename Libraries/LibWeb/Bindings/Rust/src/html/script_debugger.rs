@@ -399,7 +399,9 @@ fn logpoint_arguments(
     expression.append_ascii("[");
     expression.append(Utf16View::of_string(log_value));
     expression.append_ascii("]");
-    let expression = expression.to_utf16_string();
+    let expression = expression
+        .to_utf16_string()
+        .map_err(|_| "The expression is too long".to_owned())?;
     let value = evaluate_in_frame(vm, paused, frame, Utf16View::of_string(&expression)).map_err(error_text)?;
     if !value.is_object() {
         return Err("Logpoint expression did not produce an argument list".to_string());

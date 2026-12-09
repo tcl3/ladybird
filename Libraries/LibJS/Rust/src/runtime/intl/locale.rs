@@ -16,6 +16,8 @@ use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::runtime::array::Array;
+use crate::runtime::completion::OrThrowStringTooLong;
+use crate::runtime::completion::ThrowCompletionOr;
 use crate::runtime::intl::abstract_operations::{create_array_from_string_list, lookup_matching_locale_by_prefix};
 use crate::runtime::object::MayInterfereWithIndexedPropertyAccess;
 use crate::runtime::primitive_string::PrimitiveString;
@@ -212,11 +214,14 @@ pub fn get_locale_variants(locale: &LocaleID) -> Option<Utf16String> {
 
     // 4. Return the substring of variants from 1.
     let views: Vec<Utf16View<'_>> = base_name.variants.iter().map(Utf16View::of_string).collect();
-    Some(join_with_hyphens(&views))
+    Some(
+        join_with_hyphens(&views)
+            .expect("a locale without some of its subtags is shorter than the string it was parsed from"),
+    )
 }
 
 /// Utf16String::join("-"sv, strings).
-pub fn join_with_hyphens(strings: &[Utf16View<'_>]) -> Utf16String {
+pub fn join_with_hyphens(strings: &[Utf16View<'_>]) -> Result<Utf16String, crate::utf16::StringTooLong> {
     let mut builder = crate::utf16::Utf16StringBuilder::new();
     for (index, string) in strings.iter().enumerate() {
         if index > 0 {
@@ -227,13 +232,13 @@ pub fn join_with_hyphens(strings: &[Utf16View<'_>]) -> Utf16String {
     builder.to_utf16_string()
 }
 
-fn create_array_from_single_string(vm: &Vm, realm: Gc<Realm>, string: Utf16String) -> Gc<Array> {
-    let value = Value::from_string(PrimitiveString::create(vm, string));
-    Array::create_from(vm, realm, &[value])
+fn create_array_from_single_string(vm: &Vm, realm: Gc<Realm>, string: Utf16String) -> ThrowCompletionOr<Gc<Array>> {
+    let value = Value::from_string(PrimitiveString::create(vm, string)?);
+    Ok(Array::create_from(vm, realm, &[value]))
 }
 
 // 15.5.9 CalendarsOfLocale ( loc ), https://tc39.es/ecma402/#sec-calendarsoflocale
-pub fn calendars_of_locale(vm: &Vm, locale_object: &Locale) -> Gc<Array> {
+pub fn calendars_of_locale(vm: &Vm, locale_object: &Locale) -> ThrowCompletionOr<Gc<Array>> {
     let realm = vm.current_realm().expect("CalendarsOfLocale runs in a realm");
 
     // 1. If loc.[[Calendar]] is not undefined, then
@@ -311,7 +316,7 @@ fn canonical_unicode_subdivision(locale_id: &LocaleID, key: &str) -> Option<Utf1
     let mut builder = crate::utf16::Utf16StringBuilder::new();
     builder.append_ascii("und-");
     builder.append(region);
-    let region_locale = builder.to_utf16_string();
+    let region_locale = builder.to_utf16_string().expect("a region subtag is short");
 
     // 6. Set regionLocale to CanonicalizeUnicodeLocaleId(regionLocale).
     let region_locale = unicode::canonicalize_unicode_locale_id(Utf16View::of_string(&region_locale))?;
@@ -323,7 +328,7 @@ fn canonical_unicode_subdivision(locale_id: &LocaleID, key: &str) -> Option<Utf1
 }
 
 // 15.5.10 CollationsOfLocale ( loc ), https://tc39.es/ecma402/#sec-collationsoflocale
-pub fn collations_of_locale(vm: &Vm, locale_object: &Locale) -> Gc<Array> {
+pub fn collations_of_locale(vm: &Vm, locale_object: &Locale) -> ThrowCompletionOr<Gc<Array>> {
     let realm = vm.current_realm().expect("CollationsOfLocale runs in a realm");
 
     // 1. If loc.[[Collation]] is not undefined, then
@@ -363,7 +368,7 @@ pub fn collations_of_locale(vm: &Vm, locale_object: &Locale) -> Gc<Array> {
 }
 
 // 15.5.11 HourCyclesOfLocale ( loc ), https://tc39.es/ecma402/#sec-hourcyclesoflocale
-pub fn hour_cycles_of_locale(vm: &Vm, locale_object: &Locale) -> Gc<Array> {
+pub fn hour_cycles_of_locale(vm: &Vm, locale_object: &Locale) -> ThrowCompletionOr<Gc<Array>> {
     let realm = vm.current_realm().expect("HourCyclesOfLocale runs in a realm");
 
     // 1. If loc.[[HourCycle]] is not undefined, then
@@ -396,7 +401,7 @@ pub fn hour_cycles_of_locale(vm: &Vm, locale_object: &Locale) -> Gc<Array> {
         && let Some(region) = canonical_unicode_subdivision(&locale_id, "sd")
     {
         locale_id.language_id.region = Some(region);
-        locale = locale_id.to_utf16_string();
+        locale = locale_id.to_utf16_string().or_throw(vm)?;
     }
     let hour_cycles = unicode::available_hour_cycles_of_locale(Utf16View::of_string(&locale));
 
@@ -405,7 +410,7 @@ pub fn hour_cycles_of_locale(vm: &Vm, locale_object: &Locale) -> Gc<Array> {
 }
 
 // 15.5.12 NumberingSystemsOfLocale ( loc ), https://tc39.es/ecma402/#sec-numberingsystemsoflocale
-pub fn numbering_systems_of_locale(vm: &Vm, locale_object: &Locale) -> Gc<Array> {
+pub fn numbering_systems_of_locale(vm: &Vm, locale_object: &Locale) -> ThrowCompletionOr<Gc<Array>> {
     let realm = vm.current_realm().expect("NumberingSystemsOfLocale runs in a realm");
 
     // 1. If loc.[[NumberingSystem]] is not undefined, then
@@ -437,7 +442,7 @@ pub fn numbering_systems_of_locale(vm: &Vm, locale_object: &Locale) -> Gc<Array>
 }
 
 // 15.5.13 TimeZonesOfLocale ( loc ), https://tc39.es/ecma402/#sec-timezonesoflocale
-pub fn time_zones_of_locale(vm: &Vm, locale_object: &Locale) -> Value {
+pub fn time_zones_of_locale(vm: &Vm, locale_object: &Locale) -> ThrowCompletionOr<Value> {
     let realm = vm.current_realm().expect("TimeZonesOfLocale runs in a realm");
 
     // 1. Let region be GetLocaleRegion(loc.[[Locale]]).
@@ -445,7 +450,7 @@ pub fn time_zones_of_locale(vm: &Vm, locale_object: &Locale) -> Value {
 
     // 2. If region is undefined, return undefined.
     let Some(region) = &locale_id.language_id.region else {
-        return Value::UNDEFINED;
+        return Ok(Value::UNDEFINED);
     };
 
     // 3. Let list be a List of unique canonical time zone identifiers, which must be String values indicating a
@@ -454,7 +459,7 @@ pub fn time_zones_of_locale(vm: &Vm, locale_object: &Locale) -> Value {
     let list = unicode::available_time_zones_in_region(Utf16View::of_string(region));
 
     // 4. Return CreateArrayFromList( list ).
-    Value::from_object(create_array_from_string_list(vm, realm, &list))
+    Ok(Value::from_object(create_array_from_string_list(vm, realm, &list)?))
 }
 
 // 15.5.14 TextDirectionOfLocale ( loc ), https://tc39.es/ecma402/#sec-textdirectionoflocale

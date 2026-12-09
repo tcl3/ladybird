@@ -570,7 +570,7 @@ impl Generator<'_> {
                 let mut prefixed = crate::utf16::Utf16StringBuilder::new();
                 prefixed.append_ascii(if method_tag == tag::GETTER { "get " } else { "set " });
                 prefixed.append(text.view());
-                let prefixed = prefixed.to_utf16_string();
+                let prefixed = prefixed.to_utf16_string().expect("a name is part of the source text");
                 self.intern_identifier_text(crate::utf16::Utf16View::of_string(&prefixed))
             }
             _ => self.intern_identifier_text(text.view()),

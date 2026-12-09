@@ -21,8 +21,9 @@ pub(crate) use evaluation::{compile, evaluate};
 
 #[cfg(not(test))]
 mod evaluation {
+    use crate::bindings::interface::string_value_or_report;
     use ak::{Utf16FlyString, Utf16String};
-    use libjs_rust::api::{PrimitiveString, Value, Vm, utf16_formatted};
+    use libjs_rust::api::{Vm, utf16_formatted};
     use libweb_rust::dom::node::NodeCell;
     use libweb_rust::dom::xpath::{CompileError, EvaluateError, Expression};
 
@@ -42,7 +43,11 @@ mod evaluation {
             return Err(());
         };
         let realm = resolver.associated_realm();
-        let arguments = [Value::from_string(PrimitiveString::create(vm, prefix))];
+        // AD-HOC: A prefix that is too long for a string is reported, and is unknown to the caller.
+        let Some(prefix) = string_value_or_report(vm, realm, prefix) else {
+            return Err(());
+        };
+        let arguments = [prefix];
         // https://webidl.spec.whatwg.org/#call-a-user-objects-operation
         // What the resolver throws is reported and not thrown on to the caller, who is told the prefix is unknown.
         let result = match resolver.call_user_object_operation(vm, "lookupNamespaceURI", &arguments) {

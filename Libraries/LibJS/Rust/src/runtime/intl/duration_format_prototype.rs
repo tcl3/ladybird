@@ -12,6 +12,7 @@ use crate::layout::cell::Gc;
 use crate::layout::object::Object;
 use crate::layout::value::Value;
 use crate::runtime::array::Array;
+use crate::runtime::completion::OrThrowStringTooLong;
 use crate::runtime::completion::{Must, ThrowCompletionOr};
 use crate::runtime::intl::duration_format::{
     DurationFormat, DurationUnitOptions, ValueStyle, partition_duration_format_pattern,
@@ -62,7 +63,7 @@ impl DurationFormatPrototype {
         object.define_direct_property(
             vm,
             &PropertyKey::from(vm.well_known_symbols().to_string_tag),
-            Value::from_string(PrimitiveString::create_from_utf8(vm, "Intl.DurationFormat")),
+            Value::from_string(PrimitiveString::create_from_static(vm, "Intl.DurationFormat")),
             PropertyAttributes::new(Attribute::CONFIGURABLE),
         );
 
@@ -143,7 +144,7 @@ impl DurationFormatPrototype {
                     .create_data_property_or_throw(
                         vm,
                         property,
-                        Value::from_string(PrimitiveString::create_from_utf8(vm, style_string)),
+                        Value::from_string(PrimitiveString::create_from_static(vm, style_string)),
                     )
                     .must();
 
@@ -154,22 +155,22 @@ impl DurationFormatPrototype {
                     .create_data_property_or_throw(
                         vm,
                         display_property,
-                        Value::from_string(PrimitiveString::create_from_utf8(vm, display_string)),
+                        Value::from_string(PrimitiveString::create_from_static(vm, display_string)),
                     )
                     .must();
             };
 
         create_string_option(
             &names.locale,
-            Value::from_string(PrimitiveString::create(vm, duration_format.locale())),
+            Value::from_string(PrimitiveString::create(vm, duration_format.locale())?),
         );
         create_string_option(
             &names.numberingSystem,
-            Value::from_string(PrimitiveString::create(vm, duration_format.numbering_system())),
+            Value::from_string(PrimitiveString::create(vm, duration_format.numbering_system())?),
         );
         create_string_option(
             &names.style,
-            Value::from_string(PrimitiveString::create_from_utf8(vm, duration_format.style_string())),
+            Value::from_string(PrimitiveString::create_from_utf8(vm, duration_format.style_string())?),
         );
         create_unit_options_option(&names.years, &names.yearsDisplay, duration_format.years_options());
         create_unit_options_option(&names.months, &names.monthsDisplay, duration_format.months_options());
@@ -219,7 +220,7 @@ impl DurationFormatPrototype {
         let duration = to_temporal_duration(vm, vm.argument(0))?;
 
         // 4. Let parts be PartitionDurationFormatPattern(df, duration).
-        let parts = partition_duration_format_pattern(vm, duration_format, duration);
+        let parts = partition_duration_format_pattern(vm, duration_format, duration)?;
 
         // 5. Let result be a new empty String.
         let mut result = Utf16StringBuilder::new();
@@ -233,8 +234,8 @@ impl DurationFormatPrototype {
         // 7. Return result.
         Ok(Value::from_string(PrimitiveString::create(
             vm,
-            result.to_utf16_string(),
-        )))
+            result.to_utf16_string().or_throw(vm)?,
+        )?))
     }
 
     // 13.3.4 Intl.DurationFormat.prototype.formatToParts ( duration ), https://tc39.es/ecma402/#sec-Intl.DurationFormat.prototype.formatToParts
@@ -251,7 +252,7 @@ impl DurationFormatPrototype {
         let duration = to_temporal_duration(vm, vm.argument(0))?;
 
         // 4. Let parts be PartitionDurationFormatPattern(df, duration).
-        let parts = partition_duration_format_pattern(vm, duration_format, duration);
+        let parts = partition_duration_format_pattern(vm, duration_format, duration)?;
 
         // 5. Let result be ! ArrayCreate(0).
         let result = Array::create(vm, realm, 0, None).must();
@@ -267,7 +268,7 @@ impl DurationFormatPrototype {
                 .create_data_property_or_throw(
                     vm,
                     &names.type_,
-                    Value::from_string(PrimitiveString::create(vm, part.type_)),
+                    Value::from_string(PrimitiveString::create(vm, part.type_)?),
                 )
                 .must();
 
@@ -276,7 +277,7 @@ impl DurationFormatPrototype {
                 .create_data_property_or_throw(
                     vm,
                     &names.value,
-                    Value::from_string(PrimitiveString::create(vm, part.value)),
+                    Value::from_string(PrimitiveString::create(vm, part.value)?),
                 )
                 .must();
 
@@ -286,7 +287,7 @@ impl DurationFormatPrototype {
                     .create_data_property_or_throw(
                         vm,
                         &names.unit,
-                        Value::from_string(PrimitiveString::create(vm, part.unit)),
+                        Value::from_string(PrimitiveString::create(vm, part.unit)?),
                     )
                     .must();
             }

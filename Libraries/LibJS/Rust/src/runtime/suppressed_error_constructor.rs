@@ -100,7 +100,7 @@ impl SuppressedErrorConstructor {
             suppressed_error.create_non_enumerable_data_property_or_throw(
                 vm,
                 &vm.names.message,
-                Value::from_string(PrimitiveString::create(vm, message_string)),
+                Value::from_string(PrimitiveString::create(vm, message_string)?),
             );
         }
 

@@ -10,12 +10,13 @@
 //! underlying data transport lives in the WebRTC helper process, which WebRTC/WebRTCAgent.cpp talks to: it sends what
 //! the channel sends, and reports to the channel what the transport does.
 
+use crate::bindings::interface::utf8_string_value_or_report;
 use core::cell::Cell;
 use core::ffi::c_void;
 use core::ptr::NonNull;
 
 use ak::Utf16String;
-use libjs_rust::api::{ArrayBuffer, ArrayBufferShared, Gc, Object, PrimitiveString, Realm, Trace, Value, Vm};
+use libjs_rust::api::{ArrayBuffer, ArrayBufferShared, Gc, Object, Realm, Trace, Value, Vm};
 
 use crate::bindings::conversions::{BufferSource, UsvString};
 use crate::bindings::cpp_cell::{LentCppCell, cpp_class};
@@ -372,7 +373,11 @@ pub unsafe extern "C" fn web_rust_rtc_data_channel_on_message(
     with_temporary_execution_context(realm, || {
         let data = if is_text {
             let text = String::from_utf8_lossy(bytes.as_slice());
-            Value::from_string(PrimitiveString::create(vm, Utf16String::from_utf8(&text)))
+            // AD-HOC: A message that is too long for a string is reported, and no event is fired for it.
+            let Some(text) = utf8_string_value_or_report(vm, realm, &text) else {
+                return;
+            };
+            text
         } else if !blob.is_null() {
             // SAFETY: The caller passes the live cell of a Blob.
             let blob = unsafe { cell_from_abi::<Blob>(blob) };

@@ -108,9 +108,10 @@ impl SymbolPrototype {
 
         // 3. Return sym.[[Description]].
         let description = symbol.description().cloned();
-        Ok(description.map_or(Value::UNDEFINED, |description| {
-            Value::from_string(PrimitiveString::create(vm, description))
-        }))
+        match description {
+            Some(description) => Ok(Value::from_string(PrimitiveString::create(vm, description)?)),
+            None => Ok(Value::UNDEFINED),
+        }
     }
 
     // 20.4.3.3 Symbol.prototype.toString ( ), https://tc39.es/ecma262/#sec-symbol.prototype.tostring
@@ -122,7 +123,7 @@ impl SymbolPrototype {
         Ok(Value::from_string(PrimitiveString::create(
             vm,
             symbol.descriptive_string(),
-        )))
+        )?))
     }
 
     // 20.4.3.4 Symbol.prototype.valueOf ( ), https://tc39.es/ecma262/#sec-symbol.prototype.valueof
