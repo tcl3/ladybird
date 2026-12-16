@@ -51,7 +51,7 @@
     {
         "type": "git",
         "url": "https://chromium.googlesource.com/external/github.com/open-source-parsers/jsoncpp.git",
-        "branch": "master",
+        "commit": "93acc7b155048f1a66c43235cc205519f1e7a6ea",
         "dest": "angle/third_party/jsoncpp/source",
         "disable-submodules": true
     },

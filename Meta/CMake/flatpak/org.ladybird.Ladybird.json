@@ -40,6 +40,7 @@
         {
           "type": "git",
           "url": "https://github.com/simdjson/simdjson.git",
+          "commit": "40a686ab89dc5ee58ec10d0514dd5c99abbc472b",
           "tag": "v5.1.1"
         }
       ],
@@ -58,6 +59,7 @@
         {
           "type": "git",
           "url": "https://github.com/simdutf/simdutf.git",
+          "commit": "9064366fa571fac03bcd28db35af597e97fba842",
           "tag": "v9.5.0"
         }
       ],
@@ -165,6 +167,7 @@
         {
           "type": "git",
           "url": "https://github.com/unicode-org/icu.git",
+          "commit": "21d1eb0f306e1141c10931e914dfc038c06121da",
           "tag": "release-78.3"
         }
       ],
@@ -194,6 +197,7 @@
         {
           "type": "git",
           "url": "https://github.com/rockdaboot/libpsl.git",
+          "commit": "c486db8d221cbac55f87508d4da4db4497760997",
           "tag": "0.23.3"
         },
         {
@@ -220,6 +224,7 @@
         {
           "type": "git",
           "url": "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git",
+          "commit": "0f1a757da579831283413295cc7f3b47eb521c77",
           "tag": "v3.5.0"
         }
       ],
@@ -235,6 +240,7 @@
         {
           "type": "git",
           "url": "https://github.com/google/brotli.git",
+          "commit": "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d",
           "tag": "v1.2.1"
         }
       ],
@@ -255,6 +261,7 @@
         {
           "type": "git",
           "url": "https://code.videolan.org/videolan/dav1d.git",
+          "commit": "54706fc6bc0cdecab7e9593974a4039cc038fca7",
           "tag": "1.5.4"
         }
       ],
@@ -294,6 +301,7 @@
         {
           "type": "git",
           "url": "https://github.com/AOMediaCodec/libavif.git",
+          "commit": "c5240fc79fe5c2407e10afd35f5505ef6333ea49",
           "tag": "v1.4.2"
         }
       ],
@@ -312,6 +320,7 @@
         {
           "type": "git",
           "url": "https://github.com/webmproject/libwebp.git",
+          "commit": "4fa21912338357f89e4fd51cf2368325b59e9bd9",
           "tag": "v1.6.0"
         }
       ],
@@ -391,6 +400,7 @@
           {
             "type": "git",
             "url": "https://github.com/fastfloat/fast_float.git",
+            "commit": "dbeabeeb3e6791cb96994c2a7a084c36e62ccfb2",
             "tag": "v8.3.3"
           }
         ],
@@ -407,6 +417,7 @@
         {
           "type": "git",
           "url": "https://github.com/libsdl-org/SDL.git",
+          "commit": "f00dc919ca35b9756316e86c4777392de442f9b2",
           "tag": "release-3.4.20"
         }
       ],
@@ -447,6 +458,7 @@
         {
           "type": "git",
           "url": "https://github.com/facebook/zstd.git",
+          "commit": "916e8e70b33317d469a41ee837e47317807815c8",
           "tag": "v1.6.0"
         }
       ],
@@ -463,6 +475,7 @@
         {
           "type": "git",
           "url": "https://github.com/jeremy-rifkin/cpptrace.git",
+          "commit": "3db8da80111171c219ab5839905771386bee06b3",
           "tag": "v1.0.4"
         }
       ],
@@ -525,6 +538,7 @@
         {
           "type": "git",
           "url": "https://github.com/microsoft/mimalloc.git",
+          "commit": "6a53d72d46a1a641d8e5793db37cb2da60e04192",
           "tag": "v2.2.7"
         }
       ],
@@ -566,6 +580,7 @@
         {
           "type": "git",
           "url": "https://github.com/google/wuffs-mirror-release-c.git",
+          "commit": "7411f488fe2e2c205c3d3b3d28638b7356522930",
           "tag": "v0.3.5"
         }
       ]
@@ -587,6 +602,7 @@
         {
           "type": "git",
           "url": "https://github.com/mozilla/pdf.js.git",
+          "commit": "0a4153349dc473ba950fc17941c5ca7eda43c1de",
           "tag": "v6.5.438",
           "dest": "pdfjs-src"
         },
@@ -610,6 +626,7 @@
         {
           "type": "git",
           "url": "https://github.com/vitaut/zmij",
+          "commit": "d1682cb47e67474319ed146d3ca2c0e1a70f9429",
           "tag": "v1.2"
         }
       ],

@@ -282,6 +282,37 @@ def check_rust_toolchain_sources_match_rust_toolchain():
     return subprocess.run([sys.executable, GENERATE_RUST_TOOLCHAIN_SOURCES, "--check"]).returncode != 0
 
 
+def flatpak_sources(manifest_path: Path):
+    with open(manifest_path) as input:
+        pending = [(module, manifest_path.parent) for module in json.load(input)["modules"]]
+    while pending:
+        module, directory = pending.pop(0)
+        if isinstance(module, str):
+            with open(directory / module) as input:
+                pending.append((json.load(input), (directory / module).parent))
+            continue
+        pending += [(child, directory) for child in module.get("modules", [])]
+        for source in module.get("sources", []):
+            if not isinstance(source, str):
+                yield module["name"], None, source
+                continue
+            with open(directory / source) as input:
+                included = json.load(input)
+            included_from = os.path.relpath(directory / source, manifest_path.parent)
+            for included_source in included if isinstance(included, list) else [included]:
+                yield module["name"], included_from, included_source
+
+
+def check_git_sources_name_commits():
+    failed = False
+    for module, included_from, source in flatpak_sources(FLATPAK_MANIFEST):
+        if source.get("type") == "git" and not re.fullmatch(r"[0-9a-f]{40}", source.get("commit", "")):
+            where = f", in {included_from}," if included_from else ""
+            print(f"The git source {source.get('url')} of the Flatpak module {module}{where} has to name a full commit")
+            failed = True
+    return failed
+
+
 def check_hsts_preload_matches_cmake():
     cmake = HSTS_PRELOAD_CMAKE.read_text()
     revision = re.search(r'set\(HSTS_PRELOAD_REVISION "([0-9a-f]{40})"\)', cmake)
@@ -347,6 +378,9 @@ def main():
 
     if any(path in requested for path in (FLATPAK_MANIFEST, HSTS_PRELOAD_CMAKE)):
         did_fail |= check_hsts_preload_matches_cmake()
+
+    if any(path == FLATPAK_MANIFEST or FLATPAK_MANIFEST.parent in path.parents for path in requested):
+        did_fail |= check_git_sources_name_commits()
 
     # TODO: Add linting of Flatpak and AppStream manifest
     # See #5594, bullet point "Missing lint job in CI to ensure Flatpak and AppStream manifests are up to snuff"

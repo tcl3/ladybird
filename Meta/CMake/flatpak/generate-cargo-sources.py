@@ -33,6 +33,7 @@ def generate(lock: str) -> str:
         {
             "type": "git",
             "url": "https://github.com/corrosion-rs/corrosion.git",
+            "commit": "b1fab721655c5c4b1b08a083d3cd29f163af75d0",
             "tag": "v0.5.1",
             "dest": "corrosion",
         },
