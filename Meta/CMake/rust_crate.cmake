@@ -465,8 +465,13 @@ function(_rust_crate_common_setup)
         list(APPEND cargo_env "MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
     endif()
 
+    set(cargo_frozen_flag)
+    if (LADYBIRD_CARGO_FROZEN)
+        set(cargo_frozen_flag --frozen)
+    endif()
     set(cargo_common_flags
         "--target=${RUST_TARGET_TRIPLE}"
+        ${cargo_frozen_flag}
         --package ${ARG_CRATE_NAME}
         --manifest-path "${manifest_path}"
         --target-dir "${cargo_target_dir}"

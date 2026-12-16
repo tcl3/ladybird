@@ -29,7 +29,7 @@ if (NOTO_EMOJI_LICENSE)
     list(APPEND licenses_dependencies "${NOTO_EMOJI_LICENSE}")
 endif()
 
-if (NOT ENABLE_NETWORK_DOWNLOADS)
+if (NOT ENABLE_NETWORK_DOWNLOADS OR LADYBIRD_CARGO_FROZEN)
     list(APPEND licenses_arguments --offline)
 endif()
 

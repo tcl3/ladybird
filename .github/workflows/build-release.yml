@@ -779,8 +779,7 @@ jobs:
               sys.exit("The profile was recorded with compilers that the Flatpak does not match.")
           SCRIPT
 
-      # Like the other release builds, the Flatpak compiles without compiler caches.
-      - name: Turn off compiler caches
+      - name: Configure the release build
         run: |
           python3 - <<'SCRIPT'
           import json
@@ -789,7 +788,7 @@ jobs:
           with open(path) as file:
               manifest = json.load(file)
           ladybird = next(module for module in manifest["modules"] if module["name"] == "Ladybird")
-          ladybird["config-opts"].append("-DLADYBIRD_ENABLE_CCACHE=OFF")
+          ladybird["config-opts"] += ["-DLADYBIRD_ENABLE_CCACHE=OFF", "-DLADYBIRD_CARGO_FROZEN=ON"]
           with open(path, "w") as file:
               json.dump(manifest, file, indent=4)
           SCRIPT
