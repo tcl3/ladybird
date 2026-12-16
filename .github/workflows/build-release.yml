@@ -119,9 +119,11 @@ jobs:
             llvm_profdata="llvm-profdata-$(sed -n 's/^ARG LLVM_VERSION=//p' Meta/Docker/ci/Dockerfile)"
           fi
 
+          # The benchmark runner needs only tabulate.
           python3 -m venv "${RUNNER_TEMP}/web-benchmarks-venv"
           source "${RUNNER_TEMP}/web-benchmarks-venv/bin/activate"
-          python3 -m pip install -r web-benchmarks/requirements.txt
+          python3 -m pip install --require-hashes --only-binary=:all: --no-deps \
+            -r <(echo 'tabulate==0.9.0 --hash=sha256:024ca478df22e9340661486f85298cff5f6dcdba14f3813e8830015b9ed1948f')
 
           python3 Meta/record-pgo-profile.py --executable "${executable}" --web-benchmarks web-benchmarks \
             --llvm-profdata "${llvm_profdata}" --output pgo/ladybird.profdata --work-dir "${RUNNER_TEMP}/pgo-training"
