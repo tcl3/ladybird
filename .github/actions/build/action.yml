@@ -64,6 +64,21 @@ runs:
 
     # === PREPARE FOR BUILDING ===
 
+    # The script comes with this action, because a release may build an older source revision.
+    - name: Record the compilers of the profile
+      if: ${{ inputs.pgo_generate == 'true' }}
+      shell: bash
+      run: |
+        mkdir -p pgo
+        bash "${GITHUB_ACTION_PATH}/pgo-compiler-identity.sh" | tee pgo/compiler.txt
+
+    - name: Check the compilers against the profile
+      if: ${{ inputs.pgo_profile != '' }}
+      shell: bash
+      env:
+        PGO_PROFILE: ${{ inputs.pgo_profile }}
+      run: bash "${GITHUB_ACTION_PATH}/pgo-compiler-identity.sh" --check "$(dirname "${PGO_PROFILE}")/compiler.txt"
+
     - name: Assign Build Parameters
       if: ${{ inputs.os != 'Windows' }}
       id: 'build-parameters'

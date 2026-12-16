@@ -130,7 +130,9 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: pgo-profile-${{ matrix.os_name }}-${{ matrix.arch }}
-          path: pgo/ladybird.profdata
+          path: |
+            pgo/ladybird.profdata
+            pgo/compiler.txt
           if-no-files-found: error
           retention-days: 7
 
@@ -594,6 +596,34 @@ jobs:
         with:
           name: ${{ matrix.profile }}
           path: ../pgo
+
+      - name: Check the compilers against the profile
+        run: |
+          python3 - <<'SCRIPT'
+          import json
+          import os
+          import re
+          import sys
+
+          path = os.path.join(os.path.dirname(os.environ["GITHUB_WORKSPACE"]), "pgo", "compiler.txt")
+          with open(path) as file:
+              profile = dict(line.split(": ", 1) for line in file.read().splitlines())
+          with open("Meta/CMake/flatpak/org.ladybird.Ladybird.json") as file:
+              manifest = json.load(file)
+          with open("Meta/CMake/flatpak/rust-toolchain-sources.json") as file:
+              rust_sources = json.load(file)
+
+          llvm_majors = {match[1] for extension in manifest.get("sdk-extensions", [])
+                         if (match := re.fullmatch(r"org\.freedesktop\.Sdk\.Extension\.llvm(\d+)", extension))}
+          rust_versions = {match[1] for source in rust_sources
+                           if (match := re.search(r"/rustc-(\d+\.\d+\.\d+)-", source.get("url", "")))}
+          profile_rust = re.match(r"rustc (\d+\.\d+\.\d+) ", profile["rustc"])
+
+          print(f"Profile: Clang {profile['clang major']}, {profile['rustc']}")
+          print(f"Flatpak: LLVM {', '.join(sorted(llvm_majors))}, rustc {', '.join(sorted(rust_versions))}")
+          if llvm_majors != {profile["clang major"]} or not profile_rust or rust_versions != {profile_rust[1]}:
+              sys.exit("The profile was recorded with compilers that the Flatpak does not match.")
+          SCRIPT
 
       # The Flatpak builds with the rustc release that recorded the Linux profile, so it can use that profile.
       - name: Optimize the build with the profile
