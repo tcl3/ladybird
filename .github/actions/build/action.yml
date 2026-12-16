@@ -35,6 +35,10 @@ inputs:
     description: 'The profile to optimize the build with, if any, relative to the workspace'
     required: false
     default: ''
+  pinned_toolchain:
+    description: 'Whether to use the exact toolchain of release builds, such as the Xcode build, rather than the newest'
+    required: false
+    default: 'false'
 
 runs:
   using: 'composite'
@@ -48,6 +52,7 @@ runs:
         toolchain: ${{ inputs.toolchain }}
         build_preset: ${{ inputs.build_preset }}
         use_caches: ${{ inputs.use_caches }}
+        pinned_toolchain: ${{ inputs.pinned_toolchain }}
 
     # Use the compiler version for the ccache compiler hash. Otherwise, if plugins are enabled, the plugin .so files
     # are included in the hash. This results in clean builds on every run as the .so files are rebuilt.

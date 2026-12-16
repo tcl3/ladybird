@@ -99,6 +99,7 @@ jobs:
           build_preset: 'Distribution'
           use_caches: false
           pgo_generate: true
+          pinned_toolchain: true
 
       - name: Check out web-benchmarks
         uses: actions/checkout@v7.0.1
@@ -238,6 +239,7 @@ jobs:
           version: ${{ inputs.version }}
           use_caches: false
           pgo_profile: ${{ matrix.os_name != 'Windows' && 'pgo/ladybird.profdata' || '' }}
+          pinned_toolchain: true
 
       - name: Package
         if: ${{ matrix.archives }}

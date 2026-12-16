@@ -26,6 +26,10 @@ inputs:
     description: 'Whether to restore and save caches of downloaded files'
     required: false
     default: 'true'
+  pinned_toolchain:
+    description: 'Whether to use the exact toolchain of release builds, such as the Xcode build, rather than the newest'
+    required: false
+    default: 'false'
 outputs:
   ccache_path:
     description: 'Path to the ccache directory'
@@ -73,11 +77,25 @@ runs:
         echo "${python_bin}" >> "$GITHUB_PATH"
         echo "pythonLocation=$(dirname "${python_bin}")" >> "$GITHUB_ENV"
 
-    - name: 'Select latest Xcode'
+    - name: 'Select Xcode'
       if: ${{ inputs.os == 'macOS' }}
       uses: maxim-lobanov/setup-xcode@v1.7.0
       with:
-        xcode-version: '27'
+        xcode-version: ${{ inputs.pinned_toolchain == 'true' && '27.2.0' || '27' }}
+
+    - name: 'Check the Xcode build'
+      if: ${{ inputs.os == 'macOS' && inputs.pinned_toolchain == 'true' }}
+      shell: bash
+      run: |
+        expected_build=27B52
+        expected_sdk=27.2
+        build="$(xcodebuild -version | sed -n 's/^Build version //p')"
+        sdk="$(xcrun --sdk macosx --show-sdk-version)"
+        echo "Xcode build ${build}, macOS SDK ${sdk}"
+        if [[ "${build}" != "${expected_build}" || "${sdk}" != "${expected_sdk}" ]]; then
+          echo "Expected Xcode build ${expected_build} with the macOS SDK ${expected_sdk}." >&2
+          exit 1
+        fi
 
     - name: 'Install Dependencies'
       if: ${{ inputs.os == 'macOS' }}
@@ -107,15 +125,33 @@ runs:
       run: |
         choco install -y sccache --no-progress
 
-        if ! where clang-cl > /dev/null 2>&1 ; then
-          # Keep the LLVM version in sync with GitHub's Windows runner image:
-          # https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md
-          choco install -y llvm --no-progress --version=20.1.8
+        # Keep the LLVM version in sync with GitHub's Windows runner image:
+        # https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md
+        llvm_version=20.1.8
+        clang_cl_version() {
+          clang-cl --version 2> /dev/null | tr -d '\r' | sed -n 1p
+        }
+        if [[ "$(clang_cl_version)" != "clang version ${llvm_version}" ]]; then
+          choco install -y llvm --no-progress --version="${llvm_version}" --allow-downgrade --force
 
           echo "C:/Program Files/LLVM/bin" >> "${GITHUB_PATH}"
           export PATH="/c/Program Files/LLVM/bin:${PATH}"
         fi
         clang-cl --version
+        if [[ "$(clang_cl_version)" != "clang version ${llvm_version}" ]]; then
+          echo "Expected clang-cl ${llvm_version}." >&2
+          exit 1
+        fi
+
+        vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+        visual_studio="$("${vswhere}" -latest -products '*' -property installationPath 2> /dev/null | tr -d '\r' || true)"
+        if [[ -n "${visual_studio}" ]]; then
+          version="$("${vswhere}" -latest -products '*' -property catalog_productDisplayVersion 2> /dev/null | tr -d '\r' || true)"
+          echo "Visual Studio: ${visual_studio}, ${version}"
+          toolset="$(cygpath -u "${visual_studio}")/VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt"
+          echo "MSVC toolset: $(tr -d '\r' 2> /dev/null < "${toolset}" || true)"
+        fi
+        echo "Windows SDKs: $(cd "/c/Program Files (x86)/Windows Kits/10/Include" 2> /dev/null && echo * || true)"
 
     - name: 'Put rustup on the PATH'
       if: ${{ inputs.os == 'macOS' }}
