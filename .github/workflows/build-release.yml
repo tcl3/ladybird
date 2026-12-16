@@ -63,6 +63,40 @@ jobs:
           archive: false
           if-no-files-found: error
 
+      - name: Record the provenance of the source
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          mkdir -p provenance
+          python3 - <<'SCRIPT'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import subprocess
+
+          def first_line(*command):
+              return subprocess.run(command, capture_output=True, text=True, check=True).stdout.splitlines()[0]
+
+          archive = next(pathlib.Path(".").glob("*-source.tar.xz"))
+          record = {
+              "part": "source",
+              "revision": first_line("git", "rev-parse", "HEAD"),
+              "workflow_revision": os.environ["WORKFLOW_SHA"],
+              "files": {archive.name: hashlib.sha256(archive.read_bytes()).hexdigest()},
+              "tools": {"git": first_line("git", "--version"), "xz": first_line("xz", "--version")},
+          }
+          pathlib.Path("provenance/source.json").write_text(json.dumps(record, indent=2) + "\n")
+          SCRIPT
+
+      - name: Upload the record of the source
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: provenance-source
+          path: provenance/source.json
+          if-no-files-found: error
+
   Profile-macOS-arm64:
     if: github.repository == 'LadybirdBrowser/ladybird'
     name: Profile, ${{ matrix.os_name }}, ${{ matrix.arch }}
@@ -75,6 +109,7 @@ jobs:
           - os_name: 'macOS'
             arch: 'arm64'
             runner_labels: '["blacksmith-12vcpu-macos-26"]'
+            container: ''
 
     permissions:
       contents: read
@@ -136,7 +171,41 @@ jobs:
             pgo/ladybird.profdata
             pgo/compiler.txt
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.version != '' && 90 || 7 }}
+
+      - name: Record the provenance of the profile
+        shell: bash
+        env:
+          PART: profile ${{ matrix.os_name }} ${{ matrix.arch }}
+          RUNNER_LABELS: ${{ matrix.runner_labels }}
+          CONTAINER: ${{ matrix.container }}
+        run: |
+          mkdir -p provenance
+          python3 - <<'SCRIPT'
+          import hashlib
+          import json
+          import os
+          import pathlib
+
+          profile = pathlib.Path("pgo/ladybird.profdata")
+          record = {
+              "part": os.environ["PART"],
+              "runner": os.environ["RUNNER_LABELS"],
+              "container": os.environ.get("CONTAINER", ""),
+              "runner_image": " ".join(filter(None, (os.environ.get("ImageOS"), os.environ.get("ImageVersion")))),
+              "files": {profile.name: hashlib.sha256(profile.read_bytes()).hexdigest()},
+              "compilers": pathlib.Path("pgo/compiler.txt").read_text().splitlines(),
+          }
+          name = os.environ["PART"].replace(" ", "-")
+          pathlib.Path(f"provenance/{name}.json").write_text(json.dumps(record, indent=2) + "\n")
+          SCRIPT
+
+      - name: Upload the record of the profile
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: provenance-profile-${{ matrix.os_name }}-${{ matrix.arch }}
+          path: provenance/
+          if-no-files-found: error
 
   Profile-Linux-x86_64:
     if: github.repository == 'LadybirdBrowser/ladybird'
@@ -301,6 +370,64 @@ jobs:
             Build/packages/*.rpm
             Build/packages/*.tar.xz
             Build/packages/*.zip
+
+      - name: Record the provenance of the build
+        shell: bash
+        env:
+          PART: build ${{ matrix.system }} ${{ matrix.arch }}
+          RUNNER_LABELS: ${{ matrix.runner_labels }}
+          CONTAINER: ${{ matrix.container }}
+        run: |
+          mkdir -p provenance
+          python3 - <<'SCRIPT'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import shutil
+          import subprocess
+
+          def sha256(path):
+              digest = hashlib.sha256()
+              with open(path, "rb") as file:
+                  for chunk in iter(lambda: file.read(1 << 20), b""):
+                      digest.update(chunk)
+              return digest.hexdigest()
+
+          def first_line(*command):
+              if not shutil.which(command[0]):
+                  return None
+              result = subprocess.run(command, capture_output=True, text=True)
+              return result.stdout.splitlines()[0] if result.returncode == 0 and result.stdout else None
+
+          clang = {"macOS": ("xcrun", "clang"), "Windows": ("clang-cl",)}.get(os.environ["RUNNER_OS"], ("clang",))
+          compilers = {
+              "clang": first_line(*clang, "--version"),
+              "rustc": first_line("rustc", "--version"),
+              "cmake": first_line("cmake", "--version"),
+              "ninja": first_line("ninja", "--version"),
+          }
+          profile = pathlib.Path("pgo/ladybird.profdata")
+          files = {path.name: sha256(path) for path in sorted(pathlib.Path("Build/packages").glob("*")) if path.is_file()}
+          record = {
+              "part": os.environ["PART"],
+              "runner": os.environ["RUNNER_LABELS"],
+              "container": os.environ.get("CONTAINER", ""),
+              "runner_image": " ".join(filter(None, (os.environ.get("ImageOS"), os.environ.get("ImageVersion")))),
+              "profile": sha256(profile) if profile.is_file() else None,
+              "tools": compilers,
+              "files": files,
+          }
+          name = os.environ["PART"].replace(" ", "-")
+          pathlib.Path(f"provenance/{name}.json").write_text(json.dumps(record, indent=2) + "\n")
+          SCRIPT
+
+      - name: Upload the record of the build
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: provenance-build-${{ matrix.system }}-${{ matrix.arch }}
+          path: provenance/
+          if-no-files-found: error
 
       - name: Upload
         if: ${{ matrix.archives }}
@@ -541,9 +668,10 @@ jobs:
           - arch: 'x86_64'
             runner_labels: '["blacksmith-16vcpu-ubuntu-2404"]'
             profile: 'pgo-profile-Linux-x86_64'
+            image: 'ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10@sha256:f8bd34d995b16c9b3d328a0ba4796a74cd3c283d90d5df5195ce60ce8dcabe83'
 
     container: &flatpak_container
-      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10@sha256:f8bd34d995b16c9b3d328a0ba4796a74cd3c283d90d5df5195ce60ce8dcabe83
+      image: ${{ matrix.image }}
       options: --privileged
 
     permissions: *release_permissions
@@ -723,6 +851,60 @@ jobs:
             ${{ env.DEBUG_BUNDLE }}
             ${{ env.THIRD_PARTY_SOURCES }}
 
+      - name: Record the provenance of the build
+        shell: bash
+        env:
+          PART: flatpak ${{ matrix.arch }}
+          RUNNER_LABELS: ${{ matrix.runner_labels }}
+          CONTAINER: ${{ matrix.image }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p provenance
+          python3 - <<'SCRIPT'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import subprocess
+
+          def sha256(path):
+              digest = hashlib.sha256()
+              with open(path, "rb") as file:
+                  for chunk in iter(lambda: file.read(1 << 20), b""):
+                      digest.update(chunk)
+              return digest.hexdigest()
+
+          names = [os.environ["BUNDLE"], os.environ["DEBUG_BUNDLE"], os.environ["THIRD_PARTY_SOURCES"]]
+          pgo = pathlib.Path(os.environ["GITHUB_WORKSPACE"]).parent / "pgo"
+          sdk = {}
+          for ref in ("org.kde.Sdk//6.10", "org.kde.Platform//6.10", "org.freedesktop.Sdk.Extension.llvm22//25.08"):
+              result = subprocess.run(["flatpak", "info", "--system", "--show-commit", ref], capture_output=True, text=True,
+                                      check=True)
+              sdk[ref] = result.stdout.strip()
+          with open("Meta/CMake/flatpak/rust-toolchain-sources.json") as file:
+              rust = {source["url"]: source["sha256"] for source in json.load(file)
+                      if os.environ["ARCH"] in source.get("only-arches", [])}
+          record = {
+              "part": os.environ["PART"],
+              "runner": os.environ["RUNNER_LABELS"],
+              "container": os.environ["CONTAINER"],
+              "profile": sha256(pgo / "ladybird.profdata"),
+              "profile_compilers": (pgo / "compiler.txt").read_text().splitlines(),
+              "sdk": sdk,
+              "rust": rust,
+              "files": {name: sha256(name) for name in names if pathlib.Path(name).is_file()},
+          }
+          name = os.environ["PART"].replace(" ", "-")
+          pathlib.Path(f"provenance/{name}.json").write_text(json.dumps(record, indent=2) + "\n")
+          SCRIPT
+
+      - name: Upload the record of the build
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: provenance-flatpak-${{ matrix.arch }}
+          path: provenance/
+          if-no-files-found: error
+
       - name: Upload
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -757,6 +939,7 @@ jobs:
           - arch: 'aarch64'
             runner_labels: '["blacksmith-16vcpu-ubuntu-2404-arm"]'
             profile: 'pgo-profile-Linux-arm64'
+            image: 'ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10@sha256:f8bd34d995b16c9b3d328a0ba4796a74cd3c283d90d5df5195ce60ce8dcabe83'
 
     container: *flatpak_container
 
@@ -765,3 +948,90 @@ jobs:
     env: *flatpak_env
 
     steps: *flatpak_steps
+
+  Manifest:
+    if: github.repository == 'LadybirdBrowser/ladybird'
+    name: Release manifest
+    needs: [Source, Profile-macOS-arm64, Profile-Linux-x86_64, Profile-Linux-arm64, Build-macOS-arm64, Build-Linux-x86_64,
+            Build-Linux-arm64, Build-Windows-x86_64, Flatpak-x86_64, Flatpak-aarch64]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+
+    steps:
+      - name: Download the records
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: provenance-*
+          path: provenance
+          merge-multiple: true
+
+      - name: Write the release manifest
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'SCRIPT'
+          import json
+          import os
+          import pathlib
+
+          version = os.environ["RELEASE_VERSION"]
+          records = [json.loads(path.read_text()) for path in sorted(pathlib.Path("provenance").glob("*.json"))]
+
+          expected = {
+              "source",
+              "profile macOS arm64", "profile Linux x86_64", "profile Linux arm64",
+              "build macOS arm64", "build Windows x86_64",
+              *(f"build {system} {arch}" for system in ("Ubuntu 24.04", "Ubuntu 26.04", "Fedora 44")
+                for arch in ("x86_64", "arm64")),
+              "flatpak x86_64", "flatpak aarch64",
+          }
+          parts = [record["part"] for record in records]
+          if sorted(parts) != sorted(expected):
+              raise SystemExit(f"The records do not match the parts of a release: {sorted(parts)}")
+
+          profiles = {record["part"].removeprefix("profile "): record["files"]["ladybird.profdata"]
+                      for record in records if record["part"].startswith("profile ")}
+          for record in records:
+              part = record["part"]
+              if part.startswith("build Windows"):
+                  expected_profile = None
+              elif part.startswith("build macOS"):
+                  expected_profile = profiles["macOS arm64"]
+              elif part.startswith("build ") or part.startswith("flatpak "):
+                  arch = part.split()[-1].replace("aarch64", "arm64")
+                  expected_profile = profiles[f"Linux {arch}"]
+              else:
+                  continue
+              if record.get("profile") != expected_profile:
+                  raise SystemExit(f"{part} was built with the profile {record.get('profile')}, not {expected_profile}")
+          manifest = {
+              "version": version or None,
+              "run": {
+                  "id": os.environ["GITHUB_RUN_ID"],
+                  "attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+                  "workflow": os.environ["GITHUB_WORKFLOW_REF"],
+              },
+              "parts": sorted(records, key=lambda record: record["part"]),
+          }
+          name = f"ladybird-{version}-release-manifest.json" if version else "ladybird-release-manifest.json"
+          pathlib.Path(name).write_text(json.dumps(manifest, indent=2) + "\n")
+          print(pathlib.Path(name).read_text())
+          SCRIPT
+
+      - name: Attest
+        if: ${{ inputs.version != '' }}
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: '*-release-manifest.json'
+
+      - name: Upload
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: '*-release-manifest.json'
+          archive: false
+          if-no-files-found: error
