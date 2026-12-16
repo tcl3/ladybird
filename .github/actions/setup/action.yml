@@ -64,7 +64,7 @@ runs:
     - uses: actions/setup-python@v7.1.0
       if: ${{ inputs.os != 'Linux' }}
       with:
-        python-version: 3.12
+        python-version: ${{ inputs.pinned_toolchain == 'true' && '3.12.10' || '3.12' }}
         cache: ${{ inputs.use_caches == 'true' && 'pip' || '' }}
         cache-dependency-path: ${{ inputs.type == 'build' && hashFiles('Meta/Utils/test-requirements.txt') != '' && 'Meta/Utils/test-requirements.txt' || 'requirements.txt' }}
 
@@ -180,7 +180,7 @@ runs:
         echo "Windows SDKs: $(cd "/c/Program Files (x86)/Windows Kits/10/Include" 2> /dev/null && echo * || true)"
 
     - name: 'Put rustup on the PATH'
-      if: ${{ inputs.os == 'macOS' }}
+      if: ${{ inputs.os == 'macOS' && inputs.pinned_toolchain != 'true' }}
       shell: bash
       run: |
         if command -v rustup > /dev/null 2>&1 ; then
@@ -194,6 +194,14 @@ runs:
           exit 1
         fi
         echo "${CARGO_BIN}" >> "${GITHUB_PATH}"
+
+    - name: 'Install the pinned rustup'
+      if: ${{ (inputs.os == 'macOS' || inputs.os == 'Windows') && inputs.pinned_toolchain == 'true' }}
+      shell: bash
+      env:
+        SETUP_OS: ${{ inputs.os }}
+        SETUP_ARCH: ${{ inputs.arch }}
+      run: bash "${GITHUB_ACTION_PATH}/install-rustup.sh" "${SETUP_OS}" "${SETUP_ARCH}"
 
     - name: 'Warm up the Rust toolchain'
       if: ${{ inputs.os == 'macOS' || inputs.os == 'Windows' }}
