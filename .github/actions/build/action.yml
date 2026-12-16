@@ -173,6 +173,7 @@ runs:
           -DCMAKE_C_COMPILER=${{ steps.build-parameters.outputs.host_cc }} \
           -DCMAKE_CXX_COMPILER=${{ steps.build-parameters.outputs.host_cxx }} \
           -DLADYBIRD_LOCKED_PYTHON_ENVIRONMENT=ON \
+          -DLADYBIRD_ENABLE_CCACHE=${{ inputs.use_caches == 'true' && 'ON' || 'OFF' }} \
           "-DLADYBIRD_VERSION=${RELEASE_VERSION}"
 
     - name: Create Build Environment (Windows)
@@ -185,6 +186,7 @@ runs:
         cmake --preset ${{ inputs.build_preset }} -B Build `
           -DLADYBIRD_BASELINE_CPU_TARGET=ON `
           -DLADYBIRD_LOCKED_PYTHON_ENVIRONMENT=ON `
+          -DLADYBIRD_ENABLE_CCACHE=${{ inputs.use_caches == 'true' && 'ON' || 'OFF' }} `
           "-DLADYBIRD_VERSION=$env:RELEASE_VERSION"
 
     - name: Create Build Environment (Fuzzers)
@@ -197,7 +199,8 @@ runs:
           -DPython3_EXECUTABLE=${{ env.pythonLocation }}/bin/python \
           -DCMAKE_C_COMPILER=${{ steps.build-parameters.outputs.host_cc }} \
           -DCMAKE_CXX_COMPILER=${{ steps.build-parameters.outputs.host_cxx }} \
-          -DLADYBIRD_LOCKED_PYTHON_ENVIRONMENT=ON
+          -DLADYBIRD_LOCKED_PYTHON_ENVIRONMENT=ON \
+          -DLADYBIRD_ENABLE_CCACHE=${{ inputs.use_caches == 'true' && 'ON' || 'OFF' }}
 
     # === BUILD ===
 

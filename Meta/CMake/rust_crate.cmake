@@ -434,6 +434,12 @@ function(_rust_crate_common_setup)
             "RUSTC_WRAPPER=${RUSTC_WRAPPER}"
             "CARGO_INCREMENTAL=0"
         )
+    elseif (NOT LADYBIRD_ENABLE_CCACHE)
+        # Cargo would otherwise use a wrapper that the environment or the Cargo configuration names.
+        list(APPEND cargo_env "RUSTC_WRAPPER=")
+    endif()
+    if (NOT LADYBIRD_ENABLE_CCACHE)
+        list(APPEND cargo_env "RUSTC_WORKSPACE_WRAPPER=")
     endif()
 
     # The crates of the shared target directory link into libraries that link AK, so the ak crate leaves the math

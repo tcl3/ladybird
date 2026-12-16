@@ -651,6 +651,21 @@ jobs:
               sys.exit("The profile was recorded with compilers that the Flatpak does not match.")
           SCRIPT
 
+      # Like the other release builds, the Flatpak compiles without compiler caches.
+      - name: Turn off compiler caches
+        run: |
+          python3 - <<'SCRIPT'
+          import json
+
+          path = "Meta/CMake/flatpak/org.ladybird.Ladybird.json"
+          with open(path) as file:
+              manifest = json.load(file)
+          ladybird = next(module for module in manifest["modules"] if module["name"] == "Ladybird")
+          ladybird["config-opts"].append("-DLADYBIRD_ENABLE_CCACHE=OFF")
+          with open(path, "w") as file:
+              json.dump(manifest, file, indent=4)
+          SCRIPT
+
       # The Flatpak builds with the rustc release that recorded the Linux profile, so it can use that profile.
       - name: Optimize the build with the profile
         run: |

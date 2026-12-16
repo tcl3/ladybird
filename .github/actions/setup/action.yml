@@ -128,15 +128,13 @@ runs:
             autoconf-archive
             automake
             bash
-            ccache
             coreutils
             libtool
             pkg-config
-            sccache
             unzip
         )
         if [[ "${PINNED_TOOLCHAIN}" != "true" ]]; then
-          formulae+=(ninja)
+          formulae+=(ccache ninja sccache)
         fi
         # Only x86 builds of the dependencies have assembly that NASM assembles.
         if [[ "${ARCH}" == "x86_64" ]]; then
@@ -148,8 +146,12 @@ runs:
     - name: 'Install Dependencies'
       if: ${{ inputs.os == 'Windows' }}
       shell: bash
+      env:
+        PINNED_TOOLCHAIN: ${{ inputs.pinned_toolchain }}
       run: |
-        choco install -y sccache --no-progress
+        if [[ "${PINNED_TOOLCHAIN}" != "true" ]]; then
+          choco install -y sccache --no-progress
+        fi
 
         # Keep the LLVM version in sync with GitHub's Windows runner image:
         # https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-Readme.md
