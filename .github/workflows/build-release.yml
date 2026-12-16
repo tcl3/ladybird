@@ -562,16 +562,40 @@ jobs:
           tar -xf ./*-source.tar.xz --strip-components=1
           rm ./*-source.tar.xz
 
-      # The image bakes the SDK into a read-only layer, and the action always has flatpak-builder update it from
-      # Flathub. An update renames the old deployment into /var/lib/flatpak/.removed, and overlayfs can't rename a
-      # directory that lives in a lower layer (EXDEV), so whenever Flathub carries a newer SDK than the image, the
-      # build dies before compiling anything. Copying the installation up into the writable layer first (about 5 GB,
-      # some 15 seconds) makes that rename an ordinary one, whatever Flathub has published since the image was built.
-      - name: Make the baked-in Flatpak installation writable
+      - name: Install the pinned Flatpak SDK
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
-          cp -a /var/lib/flatpak /var/lib/flatpak.rw
-          rm -rf /var/lib/flatpak
-          mv /var/lib/flatpak.rw /var/lib/flatpak
+          case "${ARCH}" in
+            x86_64)
+              sdk_commit=58a3c36a9e2cbd3fb3507d88d9195b3dcb8e8cde7bce86a0a0a5700a28a0ea18
+              platform_commit=31742ff0f905913c512ea732960bbdeffa8306dcbebca45eeee62bfed0ca03a3
+              llvm_commit=c9e20c56f83fd9b8852f85e4d14637cdab790ddb3769538c988c52bceb82f7da
+              ;;
+            aarch64)
+              sdk_commit=b8a093f898ca4113c1766708646bfc5d42267b776a16cbb2191c21415f99280e
+              platform_commit=cb026317831ec841a6b0f6d9808805891bad06fbac5b16d14546a7ce7a0ef1bb
+              llvm_commit=58c444e3c536ceb9176c11ddfaef9ff1feb3ac4f4f6d003ad974e5cc4aabec50
+              ;;
+            *)
+              echo "No pinned Flatpak SDK for ${ARCH}." >&2
+              exit 1
+              ;;
+          esac
+          flatpak install --system --noninteractive --arch="${ARCH}" flathub org.freedesktop.Sdk.Extension.llvm22//25.08
+          flatpak update --system --noninteractive --arch="${ARCH}" --commit="${llvm_commit}" \
+            org.freedesktop.Sdk.Extension.llvm22//25.08
+          for pin in "org.kde.Sdk//6.10 ${sdk_commit}" "org.kde.Platform//6.10 ${platform_commit}" \
+              "org.freedesktop.Sdk.Extension.llvm22//25.08 ${llvm_commit}"; do
+            read -r ref commit <<< "${pin}"
+            installed="$(flatpak info --system --arch="${ARCH}" --show-commit "${ref}")"
+            echo "${ref}: ${installed}"
+            if [[ "${installed}" != "${commit}" ]]; then
+              echo "${ref} is not at commit ${commit}." >&2
+              exit 1
+            fi
+          done
 
       - name: Set the version in the manifest
         if: ${{ inputs.version != '' }}
@@ -652,15 +676,19 @@ jobs:
               json.dump(manifest, file, indent=4)
           SCRIPT
 
+      # --install-deps-from would update the pinned SDK from Flathub.
       - name: Build
-        uses: flatpak/flatpak-github-actions/flatpak-builder@v6.8
-        with:
-          bundle: ${{ env.BUNDLE }}
-          build-debug-bundle: true
-          manifest-path: Meta/CMake/flatpak/org.ladybird.Ladybird.json
-          arch: ${{ matrix.arch }}
-          cache: false
-          upload-artifact: false
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          xvfb-run --auto-servernum flatpak-builder --repo=repo --disable-rofiles-fuse --force-clean \
+            --subject="Built from ${GITHUB_SHA}" --default-branch=master --arch="${ARCH}" \
+            --state-dir=.flatpak-builder flatpak_app Meta/CMake/flatpak/org.ladybird.Ladybird.json
+          flatpak build-bundle repo "${BUNDLE}" --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+            --arch="${ARCH}" org.ladybird.Ladybird master
+          flatpak build-bundle repo "${DEBUG_BUNDLE}" --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
+            --arch="${ARCH}" --runtime org.ladybird.Ladybird.Debug master
 
       # release-tools publishes the source archive of every LGPL module with the release.
       - name: Package the source code of the LGPL libraries
