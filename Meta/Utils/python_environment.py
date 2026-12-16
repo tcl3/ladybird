@@ -44,17 +44,27 @@ def lock_environment(lock_file: BinaryIO) -> None:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
 
 
-def environment_path(requirements: bytes, cache_root: Path) -> Path:
+def environment_path(requirements: bytes, cache_root: Path, locked: bool = False) -> Path:
     # Use the base interpreter so running this script from the managed environment selects the same environment as
     # running it from the system Python.
     interpreter = os.path.realpath(getattr(sys, "_base_executable", sys.executable))
     identity = b"\0".join((requirements, sys.version.encode(), os.fsencode(interpreter), os.fsencode(cache_root)))
+    if locked:
+        identity += b"\0locked"
     return cache_root / hashlib.sha256(identity).hexdigest()[:16]
 
 
-def prepare_environment(requirements_path: Path = REQUIREMENTS, cache_root: Path = CACHE_ROOT) -> Path:
+def prepare_environment(
+    requirements_path: Path = REQUIREMENTS, cache_root: Path = CACHE_ROOT, locked: bool = False
+) -> Path:
     requirements = requirements_path.read_bytes()
-    environment = environment_path(requirements, cache_root)
+    if locked and not all(
+        b"--hash=" in requirement
+        for requirement in requirements.replace(b"\\\n", b" ").splitlines()
+        if requirement.strip() and not requirement.lstrip().startswith(b"#")
+    ):
+        raise SystemExit(f"{requirements_path} is not a lock: every requirement in it needs its hashes.")
+    environment = environment_path(requirements, cache_root, locked)
 
     binaries = environment / ("Scripts" if os.name == "nt" else "bin")
     python = binaries / ("python.exe" if os.name == "nt" else "python")
@@ -86,6 +96,7 @@ def prepare_environment(requirements_path: Path = REQUIREMENTS, cache_root: Path
                     "--require-virtualenv",
                     "--requirement",
                     str(snapshot),
+                    *(["--require-hashes", "--only-binary=:all:"] if locked else []),
                 ],
                 check=True,
                 stdout=sys.stderr,
@@ -98,17 +109,29 @@ def prepare_environment(requirements_path: Path = REQUIREMENTS, cache_root: Path
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Prepare the shared Python environment for tests and linters.")
+    parser.add_argument(
+        "--requirements",
+        type=Path,
+        default=REQUIREMENTS,
+        help="The requirements to install, by default those of the linters and tools. Builds and tests use "
+        "Meta/Utils/test-requirements.txt.",
+    )
+    parser.add_argument(
+        "--locked",
+        action="store_true",
+        help="Require hashes for every requirement, and install only wheels, as CI does",
+    )
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--print-python", action="store_true", help="Print the interpreter path without preparing it")
     output.add_argument("--print-bin", action="store_true", help="Print the binary directory after preparing it")
     args = parser.parse_args()
 
     if args.print_python:
-        environment = environment_path(REQUIREMENTS.read_bytes(), CACHE_ROOT)
+        environment = environment_path(args.requirements.read_bytes(), CACHE_ROOT, args.locked)
         binaries = environment / ("Scripts" if os.name == "nt" else "bin")
         print((binaries / ("python.exe" if os.name == "nt" else "python")).as_posix())
     else:
-        binaries = prepare_environment()
+        binaries = prepare_environment(args.requirements, locked=args.locked)
         if args.print_bin:
             print(binaries.as_posix())
 

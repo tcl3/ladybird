@@ -75,10 +75,15 @@ The repository contains a file called `.pre-commit-config.yaml` that defines sev
 
 The Python and workflow lint scripts use the versions pinned in
 `requirements.txt` at the repository root, including when called by commit hooks
-or CI. They share a virtual environment under `Build/venv` with `test-web`.
-Python with `venv` and `pip` support is required; the first setup downloads the
-pinned packages. Changing the requirements or Python interpreter selects a fresh
-environment. Concurrent invocations share a setup lock.
+or CI. `test-web` and its test servers use a separate environment, which installs
+the packages of `Meta/Utils/test-requirements.txt`, a lock with hashes. Both
+environments live under `Build/venv`. Python with `venv` and `pip` support is
+required; the first setup downloads the pinned packages. Changing the
+requirements or Python interpreter selects a fresh environment. Concurrent
+invocations share a setup lock.
+
+To update the test packages, edit `Meta/Utils/test-requirements.in` and run the
+command at the top of `Meta/Utils/test-requirements.txt`.
 
 To prepare the environment in advance or run a pinned tool directly:
 

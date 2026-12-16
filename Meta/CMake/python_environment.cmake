@@ -1,7 +1,13 @@
 include_guard()
 
 set(python_environment_script "${LADYBIRD_SOURCE_DIR}/Meta/Utils/python_environment.py")
-set(python_requirements "${LADYBIRD_SOURCE_DIR}/requirements.txt")
+set(python_requirements "${LADYBIRD_SOURCE_DIR}/Meta/Utils/test-requirements.txt")
+
+option(LADYBIRD_LOCKED_PYTHON_ENVIRONMENT "Install the Python packages of tests only from wheels with locked hashes" OFF)
+set(python_environment_arguments --requirements "${python_requirements}")
+if (LADYBIRD_LOCKED_PYTHON_ENVIRONMENT)
+    list(APPEND python_environment_arguments --locked)
+endif()
 
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${python_environment_script}" "${python_requirements}")
 
@@ -16,7 +22,7 @@ execute_process(
 
 # Resolve the content-addressed path without creating the environment during configuration.
 execute_process(
-    COMMAND "${python_environment_bootstrap}" "${python_environment_script}" --print-python
+    COMMAND "${python_environment_bootstrap}" "${python_environment_script}" ${python_environment_arguments} --print-python
     OUTPUT_VARIABLE LADYBIRD_TEST_PYTHON
     OUTPUT_STRIP_TRAILING_WHITESPACE
     COMMAND_ERROR_IS_FATAL ANY
@@ -26,10 +32,10 @@ get_filename_component(python_environment "${python_environment_bin}" DIRECTORY)
 
 add_custom_command(
     OUTPUT "${python_environment}/.ready"
-    COMMAND "${python_environment_bootstrap}" "${python_environment_script}"
+    COMMAND "${python_environment_bootstrap}" "${python_environment_script}" ${python_environment_arguments}
     COMMAND "${CMAKE_COMMAND}" -E touch "${python_environment}/.ready"
     DEPENDS "${python_environment_script}" "${python_requirements}"
-    COMMENT "Preparing Python environment for tests and linters"
+    COMMENT "Preparing Python environment for tests"
     VERBATIM
 )
 add_custom_target(ladybird_python_environment DEPENDS "${python_environment}/.ready")

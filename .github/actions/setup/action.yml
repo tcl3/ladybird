@@ -66,14 +66,21 @@ runs:
       with:
         python-version: 3.12
         cache: ${{ inputs.use_caches == 'true' && 'pip' || '' }}
-        cache-dependency-path: requirements.txt
+        cache-dependency-path: ${{ inputs.type == 'build' && hashFiles('Meta/Utils/test-requirements.txt') != '' && 'Meta/Utils/test-requirements.txt' || 'requirements.txt' }}
 
     # Use the system interpreter in Linux job containers: actions/setup-python can
     # fail to find its tool-cache pip there.
     - name: 'Set up Python environment'
       shell: bash
+      env:
+        SETUP_TYPE: ${{ inputs.type }}
       run: |
-        python_bin=$(python3 "${GITHUB_WORKSPACE}/Meta/Utils/python_environment.py" --print-bin | tr -d '\r')
+        # Older source revisions, which release builds may check out, have no lock.
+        environment=(--print-bin)
+        if [[ "${SETUP_TYPE}" == "build" && -f "${GITHUB_WORKSPACE}/Meta/Utils/test-requirements.txt" ]]; then
+          environment+=(--requirements "${GITHUB_WORKSPACE}/Meta/Utils/test-requirements.txt" --locked)
+        fi
+        python_bin=$(python3 "${GITHUB_WORKSPACE}/Meta/Utils/python_environment.py" "${environment[@]}" | tr -d '\r')
         echo "${python_bin}" >> "$GITHUB_PATH"
         echo "pythonLocation=$(dirname "${python_bin}")" >> "$GITHUB_ENV"
 
