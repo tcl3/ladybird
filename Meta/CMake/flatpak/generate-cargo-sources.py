@@ -29,15 +29,7 @@ def generate(lock: str) -> str:
     ):
         crates.append((m.group(1), m.group(2), m.group(3)))
 
-    sources: list[dict[str, Any]] = [
-        {
-            "type": "git",
-            "url": "https://github.com/corrosion-rs/corrosion.git",
-            "commit": "b1fab721655c5c4b1b08a083d3cd29f163af75d0",
-            "tag": "v0.5.1",
-            "dest": "corrosion",
-        },
-    ]
+    sources: list[dict[str, Any]] = []
 
     for name, version, checksum in crates:
         sources.append(

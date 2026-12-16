@@ -1,12 +1,5 @@
 [
     {
-        "type": "git",
-        "url": "https://github.com/corrosion-rs/corrosion.git",
-        "commit": "b1fab721655c5c4b1b08a083d3cd29f163af75d0",
-        "tag": "v0.5.1",
-        "dest": "corrosion"
-    },
-    {
         "type": "archive",
         "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/adblock/adblock-0.13.5.crate",
