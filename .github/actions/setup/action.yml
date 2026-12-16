@@ -107,24 +107,33 @@ runs:
     - name: 'Install Dependencies'
       if: ${{ inputs.os == 'macOS' }}
       shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALL_UPGRADE: 1
+        HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        ARCH: ${{ inputs.arch }}
       run: |
-        brew update
-
         brew unlink openssl@3 || true
 
-        brew install \
-            autoconf \
-            autoconf-archive \
-            automake \
-            bash \
-            ccache \
-            coreutils \
-            libtool \
-            nasm \
-            ninja \
-            pkg-config \
-            sccache \
+        formulae=(
+            autoconf
+            autoconf-archive
+            automake
+            bash
+            ccache
+            coreutils
+            libtool
+            ninja
+            pkg-config
+            sccache
             unzip
+        )
+        # Only x86 builds of the dependencies have assembly that NASM assembles.
+        if [[ "${ARCH}" == "x86_64" ]]; then
+          formulae+=(nasm)
+        fi
+        brew install "${formulae[@]}"
+        brew list --versions "${formulae[@]}"
 
     - name: 'Install Dependencies'
       if: ${{ inputs.os == 'Windows' }}
