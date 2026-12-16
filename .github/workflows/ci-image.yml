@@ -37,6 +37,7 @@ jobs:
 
     outputs:
       ci_image_version: ${{ steps.ci-image-version.outputs.ci_image_version }}
+      images: ${{ steps.images.outputs.images }}
 
     steps:
       - name: Checkout
@@ -55,6 +56,21 @@ jobs:
           fi
           echo "ci_image_version=${ci_image_version}" >> "${GITHUB_OUTPUT}"
 
+      - name: List the images
+        id: images
+        shell: bash
+        run: |
+          python3 - >> "${GITHUB_OUTPUT}" <<'EOF'
+          import json
+          import pathlib
+
+          images = [{"name": "ci", "file": "Meta/Docker/ci/Dockerfile", "tag_suffix": ""}]
+          for file in sorted(pathlib.Path("Meta/Docker/ci").glob("*.Dockerfile")):
+              name = file.name.removesuffix(".Dockerfile")
+              images.append({"name": name, "file": str(file), "tag_suffix": f"-{name}"})
+          print(f"images={json.dumps(images)}")
+          EOF
+
       - name: Require a version bump for changes to the image
         if: github.event_name == 'pull_request'
         shell: bash
@@ -67,22 +83,31 @@ jobs:
         shell: bash
         env:
           CI_IMAGE_VERSION: ${{ steps.ci-image-version.outputs.ci_image_version }}
-        run: Meta/Docker/ci/check-tags-unpublished.sh "${IMAGE_NAME}" "${CI_IMAGE_VERSION}"
+          IMAGES: ${{ steps.images.outputs.images }}
+        run: |
+          tag_list="$(python3 -c 'import json, os; [print(os.environ["CI_IMAGE_VERSION"] + image["tag_suffix"]) for image in json.loads(os.environ["IMAGES"])]')"
+          if [[ -z "${tag_list}" ]]; then
+            echo "There are no images to publish."
+            exit 1
+          fi
+          mapfile -t tags <<< "${tag_list}"
+          Meta/Docker/ci/check-tags-unpublished.sh "${IMAGE_NAME}" "${tags[@]}"
 
   build:
     if: github.repository == 'LadybirdBrowser/ladybird'
     needs: prepare
-    name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
+    name: ${{ matrix.image.name }}, ${{ matrix.platform.name }}
+    runs-on: ${{ matrix.platform.runner }}
 
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux/amd64
+        image: ${{ fromJSON(needs.prepare.outputs.images) }}
+        platform:
+          - name: linux/amd64
             runner: blacksmith-8vcpu-ubuntu-2404
             arch_suffix: amd64
-          - platform: linux/arm64
+          - name: linux/arm64
             runner: blacksmith-8vcpu-ubuntu-2404-arm
             arch_suffix: arm64
 
@@ -110,15 +135,14 @@ jobs:
         uses: docker/build-push-action@v7.4.0
         with:
           context: Meta/Docker/ci
-          file: Meta/Docker/ci/Dockerfile
-          platforms: ${{ matrix.platform }}
+          file: ${{ matrix.image.file }}
+          platforms: ${{ matrix.platform.name }}
           push: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
           tags: |
-            ${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.ci_image_version }}-${{ matrix.arch_suffix }}
-            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}-${{ matrix.arch_suffix }}
+            ${{ env.IMAGE_NAME }}:${{ needs.prepare.outputs.ci_image_version }}${{ matrix.image.tag_suffix }}-${{ matrix.platform.arch_suffix }}
+            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}${{ matrix.image.tag_suffix }}-${{ matrix.platform.arch_suffix }}
           labels: |
             org.opencontainers.image.source=https://github.com/LadybirdBrowser/ladybird
-            org.opencontainers.image.description=Ladybird Linux CI build image
             org.opencontainers.image.version=${{ needs.prepare.outputs.ci_image_version }}
 
       - name: Record the image digest
@@ -126,17 +150,17 @@ jobs:
         shell: bash
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-          ARCH_SUFFIX: ${{ matrix.arch_suffix }}
+          DIGEST_NAME: ${{ matrix.image.name }}-${{ matrix.platform.arch_suffix }}
         run: |
           mkdir -p "${RUNNER_TEMP}/digests"
-          echo "${DIGEST}" > "${RUNNER_TEMP}/digests/${ARCH_SUFFIX}"
+          echo "${DIGEST}" > "${RUNNER_TEMP}/digests/${DIGEST_NAME}"
 
       - name: Upload the image digest
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ci-image-digest-${{ matrix.arch_suffix }}
-          path: ${{ runner.temp }}/digests/${{ matrix.arch_suffix }}
+          name: ci-image-digest-${{ matrix.image.name }}-${{ matrix.platform.arch_suffix }}
+          path: ${{ runner.temp }}/digests/${{ matrix.image.name }}-${{ matrix.platform.arch_suffix }}
           if-no-files-found: error
 
   publish-manifest:
@@ -147,13 +171,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
-
-      # A rerun of this job reuses the check of the first attempt, but another run may have published the version since.
-      - name: Refuse to publish a version again
-        shell: bash
-        env:
-          CI_IMAGE_VERSION: ${{ needs.prepare.outputs.ci_image_version }}
-        run: Meta/Docker/ci/check-tags-unpublished.sh "${IMAGE_NAME}" "${CI_IMAGE_VERSION}"
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v4.8.0
@@ -172,23 +189,11 @@ jobs:
           path: ${{ runner.temp }}/digests
           merge-multiple: true
 
-      # The manifest lists the images that this run built, by digest, rather than whatever the tags name by now.
       - name: Publish multi-arch manifests
         shell: bash
         env:
           CI_IMAGE_VERSION: ${{ needs.prepare.outputs.ci_image_version }}
+          IMAGES: ${{ needs.prepare.outputs.images }}
         run: |
-          images=()
-          for arch_suffix in amd64 arm64; do
-            digest="$(cat "${RUNNER_TEMP}/digests/${arch_suffix}")"
-            if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              echo "Invalid ${arch_suffix} image digest: ${digest}"
-              exit 1
-            fi
-            images+=("${IMAGE_NAME}@${digest}")
-          done
-          docker buildx imagetools create \
-            --tag "${IMAGE_NAME}:${CI_IMAGE_VERSION}" \
-            --tag "${IMAGE_NAME}:sha-${GITHUB_SHA}" \
-            --tag "${IMAGE_NAME}:latest" \
-            "${images[@]}"
+          Meta/Docker/ci/publish-images.sh "${IMAGE_NAME}" "${CI_IMAGE_VERSION}" "${GITHUB_SHA}" "${IMAGES}" \
+            "${RUNNER_TEMP}/digests"
