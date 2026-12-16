@@ -126,7 +126,9 @@ runs:
           CMAKE_OPTIONS="$CMAKE_OPTIONS -DENABLE_CLANG_PLUGINS=ON"
         else
           echo "ccache_key=${{ inputs.build_preset }}" >> "$GITHUB_OUTPUT"
-          CMAKE_OPTIONS="$CMAKE_OPTIONS -DINCLUDE_WASM_SPEC_TESTS=ON -DWASM_SPEC_TEST_SKIP_FORMATTING=ON"
+          if ${{ inputs.build_preset != 'Distribution' && inputs.pgo_generate != 'true' }} ; then
+            CMAKE_OPTIONS="$CMAKE_OPTIONS -DINCLUDE_WASM_SPEC_TESTS=ON -DWASM_SPEC_TEST_SKIP_FORMATTING=ON"
+          fi
         fi
 
         echo "cmake_options=$CMAKE_OPTIONS" >> "$GITHUB_OUTPUT"

@@ -230,7 +230,7 @@ runs:
 
     - name: 'Resolve wasm-tools release'
       id: 'wasm-tools'
-      if: ${{ inputs.type == 'build' && inputs.os != 'Linux' }}
+      if: ${{ inputs.type == 'build' && inputs.os != 'Linux' && inputs.pinned_toolchain != 'true' }}
       shell: bash
       run: |
         VERSION=1.243.0
@@ -253,14 +253,14 @@ runs:
 
     - name: 'Restore wasm-tools'
       id: 'wasm-tools-cache'
-      if: ${{ inputs.use_caches == 'true' && inputs.type == 'build' && inputs.os != 'Linux' }}
+      if: ${{ inputs.use_caches == 'true' && inputs.type == 'build' && inputs.os != 'Linux' && inputs.pinned_toolchain != 'true' }}
       uses: actions/cache/restore@v6.1.0
       with:
         path: ${{ github.workspace }}/wasm-tools
         key: ${{ steps.wasm-tools.outputs.name }}
 
     - name: 'Install wasm-tools'
-      if: ${{ inputs.type == 'build' && inputs.os != 'Linux' && steps.wasm-tools-cache.outputs.cache-hit != 'true' }}
+      if: ${{ inputs.type == 'build' && inputs.os != 'Linux' && inputs.pinned_toolchain != 'true' && steps.wasm-tools-cache.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
         FILENAME="${{ steps.wasm-tools.outputs.filename }}"
@@ -289,14 +289,14 @@ runs:
     # Saved right after the install rather than by actions/cache's post-job step, which runs only if the whole job
     # succeeds — so a flaky test would keep the cache from ever being saved.
     - name: 'Save wasm-tools'
-      if: ${{ github.ref == 'refs/heads/master' && inputs.use_caches == 'true' && inputs.type == 'build' && inputs.os != 'Linux' && steps.wasm-tools-cache.outputs.cache-hit != 'true' }}
+      if: ${{ github.ref == 'refs/heads/master' && inputs.use_caches == 'true' && inputs.type == 'build' && inputs.os != 'Linux' && inputs.pinned_toolchain != 'true' && steps.wasm-tools-cache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@v6.1.0
       with:
         path: ${{ github.workspace }}/wasm-tools
         key: ${{ steps.wasm-tools-cache.outputs.cache-primary-key }}
 
     - name: 'Add wasm-tools to PATH'
-      if: ${{ inputs.type == 'build' && inputs.os != 'Linux' }}
+      if: ${{ inputs.type == 'build' && inputs.os != 'Linux' && inputs.pinned_toolchain != 'true' }}
       shell: bash
       run: echo "${GITHUB_WORKSPACE}/wasm-tools" >> "$GITHUB_PATH"
 
