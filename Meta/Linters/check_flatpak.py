@@ -31,6 +31,7 @@ RUST_TOOLCHAIN_SOURCES = LADYBIRD_SOURCE_DIR / "Meta" / "CMake" / "flatpak" / "r
 GENERATE_RUST_TOOLCHAIN_SOURCES = (
     LADYBIRD_SOURCE_DIR / "Meta" / "CMake" / "flatpak" / "generate-rust-toolchain-sources.py"
 )
+HSTS_PRELOAD_CMAKE = LADYBIRD_SOURCE_DIR / "Meta" / "CMake" / "hsts_preload.cmake"
 SELF = "Ladybird"
 
 # List of build tools that are not provided by the Flatpak SDK and therefore in the manifest
@@ -281,6 +282,41 @@ def check_rust_toolchain_sources_match_rust_toolchain():
     return subprocess.run([sys.executable, GENERATE_RUST_TOOLCHAIN_SOURCES, "--check"]).returncode != 0
 
 
+def check_hsts_preload_matches_cmake():
+    cmake = HSTS_PRELOAD_CMAKE.read_text()
+    revision = re.search(r'set\(HSTS_PRELOAD_REVISION "([0-9a-f]{40})"\)', cmake)
+    sha256 = re.search(r'set\(HSTS_PRELOAD_SHA256 "([0-9a-f]{64})"\)', cmake)
+    if not revision or not sha256:
+        print(
+            f"{HSTS_PRELOAD_CMAKE.relative_to(LADYBIRD_SOURCE_DIR)} has to set HSTS_PRELOAD_REVISION and HSTS_PRELOAD_SHA256"
+        )
+        return True
+
+    with open(FLATPAK_MANIFEST) as input:
+        modules = json.load(input)["modules"]
+    sources = [
+        source
+        for module in modules
+        for source in module.get("sources", [])
+        if isinstance(source, dict) and source.get("dest", "").startswith("Caches/HSTSPreload/")
+    ]
+
+    dest = f"Caches/HSTSPreload/{revision[1]}/"
+    if (
+        len(sources) == 1
+        and f"/chromium/chromium/{revision[1]}/" in sources[0].get("url", "")
+        and sources[0].get("dest") == dest
+        and sources[0].get("sha256") == sha256[1]
+    ):
+        return False
+
+    print(
+        f"The Flatpak manifest has to download the HSTS preload list of Chromium revision {revision[1]} with SHA-256 "
+        f"{sha256[1]} into {dest}, as {HSTS_PRELOAD_CMAKE.relative_to(LADYBIRD_SOURCE_DIR)} does"
+    )
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--vcpkg-repo", required=False, type=Path, default=VCPKG_REPO)
@@ -288,7 +324,7 @@ def main():
         "file_list",
         type=Path,
         nargs="*",
-        default=[VCPKG, FLATPAK_MANIFEST, LGPL_LIBRARIES, CARGO_LOCK, RUST_TOOLCHAIN],
+        default=[VCPKG, FLATPAK_MANIFEST, LGPL_LIBRARIES, CARGO_LOCK, RUST_TOOLCHAIN, HSTS_PRELOAD_CMAKE],
     )
     args = parser.parse_args()
 
@@ -308,6 +344,9 @@ def main():
 
     if any(path in requested for path in (RUST_TOOLCHAIN, RUST_TOOLCHAIN_SOURCES, GENERATE_RUST_TOOLCHAIN_SOURCES)):
         did_fail |= check_rust_toolchain_sources_match_rust_toolchain()
+
+    if any(path in requested for path in (FLATPAK_MANIFEST, HSTS_PRELOAD_CMAKE)):
+        did_fail |= check_hsts_preload_matches_cmake()
 
     # TODO: Add linting of Flatpak and AppStream manifest
     # See #5594, bullet point "Missing lint job in CI to ensure Flatpak and AppStream manifests are up to snuff"
