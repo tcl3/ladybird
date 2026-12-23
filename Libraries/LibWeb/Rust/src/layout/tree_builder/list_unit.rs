@@ -1475,6 +1475,7 @@ fn drop_list_rows(host: &mut TreeBuilderHost<'_>, dropped: &[OldRow]) -> Vec<Rep
         if arena.paintable_row_count() > 0 {
             for row in dropped {
                 arena.note_enclosing_paint_order_change(row.slot);
+                arena.note_backgrounds_behind_leaving_box_changed(row.slot);
             }
         }
         for row in dropped {

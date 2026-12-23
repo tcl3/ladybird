@@ -5,6 +5,7 @@
  */
 
 use crate::cow_column::{CowColumn, CowVec, RowMut};
+use crate::fast_hash::FastMap;
 use crate::layout::LayoutNodeArena;
 use crate::layout::fragment_tree;
 use crate::layout::node_data::{NodeFlag, NodeSlotId};
@@ -13,7 +14,8 @@ use crate::painting::node_painting;
 use crate::painting::paint_read::{GeometryRead, PaintRead};
 use crate::painting::paintable_data::*;
 use crate::painting::published_frame::PublishedRows;
-use crate::painting::record::change_ticks::{PaintChangeStamps, PaintGenerations, RowPaintChange};
+use crate::painting::record::change_ticks::{OwnInkOverflow, PaintChangeStamps, PaintGenerations, RowPaintChange};
+use crate::painting::record::paint::table_backgrounds::RowWithChangedCells;
 use crate::painting::stacking_context::entries::StackingContextEntryColumn;
 use crate::painting::visual_context::dirty::{RemovedBoxBlocks, VisualContextBoxDirtyKind, VisualContextUpdateScope};
 use crate::painting::visual_context::{
@@ -320,6 +322,9 @@ pub(crate) struct PaintableRowStore {
     pub(crate) stacking_context_roots_flagged_for_resort: Vec<NodeSlotId>,
     pub(crate) stacking_contexts_whose_overlays_may_move: Vec<NodeSlotId>,
     line_roots_needing_fragment_ownership: Vec<NodeSlotId>,
+    pub(crate) last_row_with_changed_cells: Option<RowWithChangedCells>,
+    /// By table, what changed in each grid column.
+    pub(crate) tables_with_changed_cells: FastMap<NodeSlotId, Vec<Option<OwnInkOverflow>>>,
     absolute_rect_memo_epoch: u64,
     committed_fragment_links: CowColumn<CommittedFragmentLinkSlot, PAINTABLE_SLOTS_PER_CHUNK>,
     image_map_areas: crate::painting::image_map_areas::ImageMapAreaColumn,
@@ -593,7 +598,13 @@ impl PaintableRowStore {
             + crate::heap_size::vec_bytes(&self.ink_overflow_requests)
             + crate::heap_size::vec_bytes(&self.stacking_context_roots_flagged_for_resort)
             + crate::heap_size::vec_bytes(&self.stacking_contexts_whose_overlays_may_move)
-            + crate::heap_size::vec_bytes(&self.line_roots_needing_fragment_ownership);
+            + crate::heap_size::vec_bytes(&self.line_roots_needing_fragment_ownership)
+            + crate::heap_size::map_bytes(&self.tables_with_changed_cells)
+            + self
+                .tables_with_changed_cells
+                .values()
+                .map(crate::heap_size::vec_bytes)
+                .sum::<usize>();
         report.add(LayoutMemoryOwner::PaintableRows, rows);
         for content in &contents {
             report.add_inline_content(content);
@@ -920,6 +931,9 @@ impl LayoutNodeArena {
             self.paint_state_mut().visual_context.dirty_boxes.forget_box(id);
         }
         let store = &mut self.paintable_rows;
+        if !store.tables_with_changed_cells.is_empty() {
+            store.tables_with_changed_cells.remove(&id);
+        }
         store.population_writes += 1;
         store.rows.set(index, PaintableData::default());
         // OPTIMIZATION: A write copies the chunk a snapshot shares, and makes one where the column stores none.
@@ -1137,6 +1151,8 @@ impl LayoutNodeArena {
     /// Clear a box's committed link and paintable row. Its caller invalidates any
     /// ancestor whose geometry depends on the box.
     pub(crate) fn clear_committed_box(&mut self, id: NodeSlotId) {
+        // The link tells the grid column of a table cell.
+        self.note_backgrounds_behind_leaving_box_changed(id);
         self.clear_committed_fragment_link(id);
         if self.paintable_row_is_populated(id) {
             // The row is still linked, so we can identify its enclosing paint order.

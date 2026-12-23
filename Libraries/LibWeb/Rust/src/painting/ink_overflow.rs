@@ -904,6 +904,7 @@ impl crate::layout::LayoutNodeArena {
         // A relayout leaves the boxes of a line without their share of its fragments until it is assigned again,
         // and what a box paints follows its share.
         crate::painting::fragment_ownership::assign_fragment_ownership_for_pending_line_roots(self);
+        self.note_backgrounds_of_columns_with_changed_cells();
         let verification = crate::painting::record::ink_bounds::verification();
         if self.paintable_rows.ink_overflow_requests.is_empty() && !verification.enabled {
             return;

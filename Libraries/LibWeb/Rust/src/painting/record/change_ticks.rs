@@ -162,10 +162,10 @@ impl PaintGenerations {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum OwnInkOverflow {
-    MayChange,
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum OwnInkOverflow {
     Kept,
+    MayChange,
 }
 
 impl LayoutNodeArena {
@@ -173,6 +173,7 @@ impl LayoutNodeArena {
         let generations = &mut self.paintable_rows.paint_generations;
         let taken = generations.generation_writes_stamp_with;
         generations.generation_writes_stamp_with = taken.checked_add(1).expect("paint generations do not run out");
+        self.paintable_rows.last_row_with_changed_cells = None;
         taken
     }
 
@@ -266,7 +267,12 @@ impl LayoutNodeArena {
         self.note_paint_change_to_row(row, change, OwnInkOverflow::Kept);
     }
 
-    fn note_paint_change_to_row(&mut self, row: NodeSlotId, change: RowPaintChange, own_ink_overflow: OwnInkOverflow) {
+    pub(crate) fn note_paint_change_to_row(
+        &mut self,
+        row: NodeSlotId,
+        change: RowPaintChange,
+        own_ink_overflow: OwnInkOverflow,
+    ) {
         if change.is_empty() || !self.paintable_row_is_populated(row) {
             return;
         }

@@ -7508,6 +7508,7 @@ impl LayoutNodeArena {
     pub(crate) fn remove_child(&mut self, parent: NodeSlotId, child: NodeSlotId) {
         if self.paintable_row_count() > 0 {
             self.note_enclosing_paint_order_change(child);
+            self.note_backgrounds_behind_leaving_box_changed(child);
         }
         self.unlink_child(parent, child);
         self.invalidate_self_and_ancestors(
