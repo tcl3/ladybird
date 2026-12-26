@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html class="reftest-wait">
+<link rel="match" href="../expected/table-row-background-in-spanning-cell-ref.html">
+<style>
+    table { border-spacing: 4px; float: left; }
+    td { width: 20px; height: 20px; padding: 0; }
+    .tall td { height: 300px; }
+    .background { background: blue; }
+    .collapse { border-collapse: collapse; }
+    .tiled { border-spacing: 0; clear: left; }
+    .tiled tr { background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAUCAIAAADtKeFkAAAAH0lEQVR42mNgYPiPB/1fyoAfMYzqH9U/qn9U/xDVDwB/iDBH/D5HtwAAAABJRU5ErkJggg==) repeat-x 0 0 / 10.5px 20px; }
+    .collapse tr { background: linear-gradient(blue, blue) 0 0 / 4px 4px; border: 8px solid green; }
+    .tiled-column { border-spacing: 0; table-layout: fixed; width: 94px; }
+    .tiled-column td { width: auto; }
+    .tiled-column col:first-child { width: 10px; background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAUCAIAAADtKeFkAAAAH0lEQVR42mNgYPiPB/1fyoAfMYzqH9U/qn9U/xDVDwB/iDBH/D5HtwAAAABJRU5ErkJggg==) repeat-x 84px 0 / 10.5px 20px; }
+</style>
+<table><tr class="background"><td rowspan="2"><td></tr><tr><td></tr></table>
+<table><col class="background"><col><tr><td colspan="2"></tr><tr><td><td></tr></table>
+<table><colgroup class="background"><col></colgroup><col><tr><td colspan="2"></tr><tr><td><td></tr></table>
+<table class="tall"><tr class="background"><td id="spanning"><td></tr><tr><td></tr></table>
+<table class="tall"><tr class="background"><td rowspan="2"><td></tr><tr><td id="grown"></tr></table>
+<table class="collapse"><tr><td><td></tr></table>
+<table class="tiled"><tr><td style="width: 84px"><td style="width: 10px"></tr></table>
+<table class="tiled-column"><col><col><tr><td><td></tr><tr><td colspan="2" style="visibility: hidden"></tr></table>
+<script>
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.getElementById("spanning").rowSpan = 2;
+        document.getElementById("grown").style.height = "320px";
+        document.documentElement.classList.remove("reftest-wait");
+    }));
+</script>
+</html>

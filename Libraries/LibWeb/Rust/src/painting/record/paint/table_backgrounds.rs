@@ -20,7 +20,7 @@ use crate::painting::paint_read::PaintRead;
 use crate::painting::paintable_geometry;
 use crate::painting::record::PaintRecorder;
 use crate::painting::record::change_ticks::{OwnInkOverflow, RowPaintChange};
-use crate::painting::record::paint::background::paint_resolved_background;
+use crate::painting::record::paint::background::{BackgroundBox, paint_resolved_background};
 use crate::painting::record::paint::background_resolution::{BackgroundPaintInputs, resolve_background_layers};
 use crate::painting::style_queries;
 
@@ -98,6 +98,7 @@ fn has_content_of_cell(arena: &impl PaintRead, node: NodeSlotId) -> bool {
 /// https://www.w3.org/TR/CSS22/tables.html#separated-borders
 /// So the background layers are resolved against the part's own box and painted once per originating cell that shows
 /// backgrounds, clipped to that cell's border box.
+/// FIXME: Paint background images over the whole of cells that span outside the part as well, as the color is.
 pub(crate) fn paint_table_part_background<O: Observer>(recorder: &mut PaintRecorder<'_, O>, paintable: NodeSlotId) {
     let layout_arena = recorder.source;
     let Some(style) = layout_arena.node_style_if_live(paintable) else {
@@ -123,11 +124,17 @@ pub(crate) fn paint_table_part_background<O: Observer>(recorder: &mut PaintRecor
         is_root_element: false,
         visible_device_rect: None,
     };
+    let color_box = inputs.resolved.color_box;
     for cell in originating_cells(layout_arena, paintable) {
         if !cell_shows_backgrounds(layout_arena, cell) {
             continue;
         }
         let cell_rect = paintable_geometry::absolute_border_box_rect(layout_arena, cell);
+        inputs.resolved.color_box = if part_rect.contains_rect(cell_rect) {
+            color_box
+        } else {
+            BackgroundBox::square(cell_rect)
+        };
         let cell_device_rect = recorder.converter.rounded_device_rect(cell_rect);
         inputs.part = crate::painting::visual_context::BackgroundPart::Cell(cell.index);
         inputs.visible_device_rect = Some(cell_device_rect);

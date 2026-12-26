@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<style>
+    table { border-spacing: 4px; float: left; }
+    td { width: 20px; height: 20px; padding: 0; }
+    .tall td { height: 300px; }
+    .painted { background: blue; }
+    .collapse { border-collapse: collapse; }
+    .tiled { border-spacing: 0; clear: left; }
+    .tiled tr { background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAUCAIAAADtKeFkAAAAH0lEQVR42mNgYPiPB/1fyoAfMYzqH9U/qn9U/xDVDwB/iDBH/D5HtwAAAABJRU5ErkJggg==) repeat-x 0 0 / 10.5px 20px; }
+    .collapse tr { border: 8px solid green; }
+    .tiled-column { border-spacing: 0; table-layout: fixed; width: 94px; }
+    .tiled-column td { width: auto; }
+    .tiled-column col:first-child { width: 10px; background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAUCAIAAADtKeFkAAAAH0lEQVR42mNgYPiPB/1fyoAfMYzqH9U/qn9U/xDVDwB/iDBH/D5HtwAAAABJRU5ErkJggg==) repeat-x 84px 0 / 10.5px 20px; }
+</style>
+<table><tr><td rowspan="2" class="painted"><td class="painted"></tr><tr><td></tr></table>
+<table><tr><td colspan="2" class="painted"></tr><tr><td class="painted"><td></tr></table>
+<table><tr><td colspan="2" class="painted"></tr><tr><td class="painted"><td></tr></table>
+<table class="tall"><tr><td rowspan="2" class="painted"><td class="painted"></tr><tr><td></tr></table>
+<table class="tall"><tr><td rowspan="2" class="painted"><td class="painted"></tr><tr><td style="height: 320px"></tr></table>
+<table class="collapse"><tr><td class="painted"><td class="painted"></tr></table>
+<table class="tiled"><tr><td style="width: 94px"></tr></table>
+<table class="tiled-column"><col><col><tr><td><td></tr><tr><td style="visibility: hidden"><td></tr></table>

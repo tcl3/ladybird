@@ -119,6 +119,9 @@ pub(super) fn opaque_border_insets(
     let Some(style) = source.node_style_if_live(paintable) else {
         return (0, 0, 0, 0);
     };
+    if table_backgrounds::paints_background_in_cells(style.display()) {
+        return (0, 0, 0, 0);
+    }
     if [
         style.border_top_color(),
         style.border_right_color(),
