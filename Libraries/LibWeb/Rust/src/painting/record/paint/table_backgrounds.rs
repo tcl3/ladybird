@@ -8,11 +8,11 @@
 
 use crate::painting::record::trace::Observer;
 
-use crate::css::css_enums::visibility;
+use crate::css::css_enums::{empty_cells, visibility};
 use crate::css::display::FfiDisplay;
 use crate::layout::LayoutNodeArena;
 use crate::layout::fragment_tree::{FragmentLink, LinkChange};
-use crate::layout::node_data::{NodeFlag, NodeSlotId};
+use crate::layout::node_data::{NodeFlag, NodeKind, NodeSlotId};
 use crate::painting::border_radii::BorderRadii;
 use crate::painting::display_list::builder::PendingInlineClip;
 use crate::painting::paint_order;
@@ -45,6 +45,46 @@ fn cell_shows_backgrounds(arena: &impl PaintRead, cell: NodeSlotId) -> bool {
         && arena
             .node_style_if_live(cell)
             .is_some_and(|style| style.visibility() == visibility::VISIBLE)
+        && !is_empty_cell_hidden_by_property(arena, cell)
+}
+
+/// In the separated borders model, `empty-cells: hide` "means that no borders or backgrounds are drawn around/behind
+/// empty cells".
+/// https://www.w3.org/TR/CSS22/tables.html#empty-cells
+pub(crate) fn is_empty_cell_hidden_by_property(arena: &impl PaintRead, node: NodeSlotId) -> bool {
+    arena
+        .node_style_if_live(node)
+        .is_some_and(|style| style.empty_cells() == empty_cells::HIDE && style.display().is_table_cell())
+        && !paintable_geometry::committed_uses_collapsing_borders_model(arena, node)
+        && !has_content_of_cell(arena, node)
+}
+
+/// Whether a table cell, or an anonymous box in it, has floating content or "in-flow content (including empty elements)
+/// other than white space that has been collapsed away".
+fn has_content_of_cell(arena: &impl PaintRead, node: NodeSlotId) -> bool {
+    let has_text = arena
+        .committed_side_data(node)
+        .inline_content
+        .as_ref()
+        .is_some_and(|content| {
+            content
+                .fragments
+                .iter()
+                .any(|fragment| fragment.length_in_code_units() != 0)
+                || content.lines.iter().any(|line| line.forced_break.is_some())
+        });
+    has_text
+        || arena.children(node).any(|child| {
+            let is_absolutely_positioned = arena
+                .node_style_if_live(child)
+                .is_some_and(|style| style.is_absolutely_positioned());
+            if is_absolutely_positioned || arena.node_kind_if_live(child) == Some(NodeKind::TextNode) {
+                return false;
+            }
+            let is_anonymous =
+                style_queries::is_anonymous(arena, child) && !arena.node_is_generated_for_pseudo_element(child);
+            !is_anonymous || has_content_of_cell(arena, child)
+        })
 }
 
 /// Paints the background of a table row, row group, column or column group.
@@ -159,14 +199,26 @@ impl LayoutNodeArena {
         link: &FragmentLink,
         change: LinkChange,
     ) {
-        let box_changed = change.placement_changed || change.box_properties_changed;
-        if !box_changed {
+        if !change.placement_changed && !change.fragment_identity_changed {
             return;
         }
         if !style_queries::display(&self.paintable_rows(), node).is_table_cell() {
             return;
         }
-        let own_ink_overflow = OwnInkOverflow::MayChange;
+        let box_changed = change.placement_changed || change.box_properties_changed;
+        let can_be_hidden_when_empty = || {
+            !link.fragment.sides.collapsing.uses_collapsing_borders_model()
+                && self
+                    .node_style_if_live(node)
+                    .is_some_and(|style| style.empty_cells() == empty_cells::HIDE)
+        };
+        let own_ink_overflow = if box_changed {
+            OwnInkOverflow::MayChange
+        } else if can_be_hidden_when_empty() {
+            OwnInkOverflow::Kept
+        } else {
+            return;
+        };
         // The committed link is still the old one, which can be in another grid column. A new cell has none.
         let (old_column, old_span) = paintable_geometry::committed_table_column_range(&self.paintable_rows(), node);
         let column = link.placement.show_facts().table_column_index;

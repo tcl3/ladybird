@@ -259,7 +259,14 @@ impl LayoutNodeArena {
             || previous.overflow_y() != style.overflow_y()
             || overflow_directions_are_positive(previous) != overflow_directions_are_positive(style);
         let visible = crate::css::css_enums::visibility::VISIBLE;
-        if style.display().is_table_cell() && (previous.visibility() == visible) != (style.visibility() == visible) {
+        if style.display().is_table_cell()
+            && ((previous.visibility() == visible) != (style.visibility() == visible)
+                || (previous.empty_cells() != style.empty_cells()
+                    && !crate::painting::paintable_geometry::committed_uses_collapsing_borders_model(
+                        &self.paintable_rows(),
+                        slot,
+                    )))
+        {
             self.note_backgrounds_behind_shown_or_hidden_cell_changed(slot);
         }
         if transform_changed {
