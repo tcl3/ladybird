@@ -172,8 +172,9 @@ public:
 
     void save_persisted_state_to_active_session_history_entry();
     void restore_persisted_state_from_session_history_entry(SessionHistoryEntry const&, bool suppress_scrolling);
-    void schedule_persisted_state_restoration_retry(SessionHistoryEntry const&);
-    void restore_pending_persisted_state_for_completed_document(GC::Ref<DOM::Document>);
+    bool scroll_position_is_still_to_be_restored() const;
+    void end_scroll_position_restoration() { m_pending_scroll_position_restoration.clear(); }
+    void finish_scroll_position_restoration_for_completed_document(GC::Ref<DOM::Document>);
     void restore_scroll_position_data(SessionHistoryEntry const&);
 
     virtual Utf16String const& target_name() const override;
@@ -459,12 +460,14 @@ private:
     Optional<CSSPixelSize> m_held_viewport_size;
     Optional<CSSPixelRect> m_viewport_intersection;
     CSSPixelPoint m_viewport_scroll_offset;
-    struct PendingPersistedStateRestoration {
+    // A document that is still loading may not have its scroll position in range yet, so restoring the position from the
+    // active session history entry goes on until the document has loaded.
+    struct PendingScrollPositionRestoration {
         GC::Weak<DOM::Document> document;
-        CrossProcessId document_state_id;
-        Utf16String navigation_api_key;
+        // Whether a layout has put the viewport in place. Any other scroll from then on ends the restoration.
+        bool has_put_viewport_in_place { false };
     };
-    Optional<PendingPersistedStateRestoration> m_pending_persisted_state_restoration;
+    Optional<PendingScrollPositionRestoration> m_pending_scroll_position_restoration;
 
     Web::EventHandler m_event_handler;
 

@@ -1886,6 +1886,12 @@ void RustFFI::web_dom_document_scroll_to_the_beginning(Node* document)
         navigable->store_scroll_offset({ .node_id = document->unique_id(), .kind = Web::AsyncScrollNodeKind::Viewport }, { 0, 0 }, Painting::CompositorScrollRequest::ProgrammaticJump);
 }
 
+bool RustFFI::web_dom_document_scroll_position_is_still_to_be_restored(Node* document)
+{
+    auto navigable = document->navigable();
+    return navigable && navigable->scroll_position_is_still_to_be_restored();
+}
+
 void Document::update_rendering_for_readiness()
 {
     if (!has_supported_color_schemes() && (!html_element() || !html_element()->has_layout_box())) {
@@ -1906,7 +1912,7 @@ void Document::report_finished_loading()
 {
     auto navigable = this->navigable();
     if (navigable)
-        navigable->restore_pending_persisted_state_for_completed_document(*this);
+        navigable->finish_scroll_position_restoration_for_completed_document(*this);
     if (navigable && navigable->is_traversable()) {
         if (!is_decoded_svg()) {
             web_html_load_fallback_favicon_if_needed(*this);
@@ -3804,7 +3810,6 @@ extern "C" {
 
 // Called by Bindings/Rust/src/html/history_step_application.rs.
 void web_dom_document_restore_persisted_state(Document*, HTML::SessionHistoryEntry*, bool suppress_scrolling);
-void web_dom_document_schedule_persisted_state_restoration_retry(Document*, HTML::SessionHistoryEntry*);
 void web_dom_document_invoke_webdriver_bidi_navigation_committed(Document*);
 void web_dom_document_is_ready_for_webdriver_bidi_scripts(Document*);
 
@@ -3812,12 +3817,6 @@ void web_dom_document_restore_persisted_state(Document* document, HTML::SessionH
 {
     if (auto navigable = document->navigable())
         navigable->restore_persisted_state_from_session_history_entry(*entry, suppress_scrolling);
-}
-
-void web_dom_document_schedule_persisted_state_restoration_retry(Document* document, HTML::SessionHistoryEntry* entry)
-{
-    if (auto navigable = document->navigable())
-        navigable->schedule_persisted_state_restoration_retry(*entry);
 }
 
 void web_dom_document_invoke_webdriver_bidi_navigation_committed(Document* document)

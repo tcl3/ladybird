@@ -747,6 +747,11 @@ void LocalNavigable::save_persisted_state_to_active_session_history_entry()
     if (!entry)
         return;
 
+    // AD-HOC: The viewport is not where it was left while its scroll position is still to be restored, so entry keeps
+    //         that position.
+    if (scroll_position_is_still_to_be_restored())
+        return;
+
     // 1. Set the scroll position data of entry to contain the scroll positions for all of entry's document's
     //    restorable scrollable regions.
     auto scroll_position_data = entry->scroll_position_data();
@@ -760,7 +765,7 @@ void LocalNavigable::save_persisted_state_to_active_session_history_entry()
 // https://wicg.github.io/scroll-to-text-fragment/#restricting-scroll-on-load
 void LocalNavigable::restore_persisted_state_from_session_history_entry(SessionHistoryEntry const& entry, bool suppress_scrolling)
 {
-    m_pending_persisted_state_restoration.clear();
+    end_scroll_position_restoration();
 
     // 1. If entry's scroll restoration mode is "auto", suppressScrolling is false, and entry's
     //    document's relevant global object's navigation API's suppress normal scroll restoration
@@ -769,6 +774,8 @@ void LocalNavigable::restore_persisted_state_from_session_history_entry(SessionH
         if (auto window = active_window()) {
             if (!window->navigation()->suppress_normal_scroll_restoration_during_ongoing_navigation()) {
                 restore_scroll_position_data(entry);
+                if (auto document = active_document(); document->readiness() != DocumentReadyState::Complete)
+                    m_pending_scroll_position_restoration = PendingScrollPositionRestoration { .document = document };
             }
         }
     }
@@ -777,38 +784,22 @@ void LocalNavigable::restore_persisted_state_from_session_history_entry(SessionH
     //        fields, that the user agent had previously recorded in entry's persisted user state.
 }
 
-void LocalNavigable::schedule_persisted_state_restoration_retry(SessionHistoryEntry const& entry)
+bool LocalNavigable::scroll_position_is_still_to_be_restored() const
 {
-    auto document = active_document();
-    auto document_state = entry.document_state();
-    if (!document || !document_state || document->readiness() == DocumentReadyState::Complete)
-        return;
-    if (entry.scroll_restoration_mode() != ScrollRestorationMode::Auto
-        || !entry.scroll_position_data().viewport_scroll_position.has_value()) {
-        return;
-    }
-    m_pending_persisted_state_restoration = PendingPersistedStateRestoration {
-        .document = document,
-        .document_state_id = document_state->cross_process_id(),
-        .navigation_api_key = entry.navigation_api_key(),
-    };
+    if (!m_pending_scroll_position_restoration.has_value() || m_pending_scroll_position_restoration->document != active_document())
+        return false;
+    auto entry = active_session_history_entry();
+    return entry && entry->scroll_restoration_mode() == ScrollRestorationMode::Auto && entry->scroll_position_data().viewport_scroll_position.has_value();
 }
 
-void LocalNavigable::restore_pending_persisted_state_for_completed_document(GC::Ref<DOM::Document> document)
+void LocalNavigable::finish_scroll_position_restoration_for_completed_document(GC::Ref<DOM::Document> document)
 {
-    if (!m_pending_persisted_state_restoration.has_value()
-        || m_pending_persisted_state_restoration->document != document) {
+    if (!m_pending_scroll_position_restoration.has_value() || m_pending_scroll_position_restoration->document != document)
         return;
-    }
-
-    auto restoration = m_pending_persisted_state_restoration.release_value();
-    auto entry = active_session_history_entry();
-    if (!entry || entry->navigation_api_key() != restoration.navigation_api_key)
-        return;
-    auto document_state = entry->document_state();
-    if (!document_state || document_state->cross_process_id() != restoration.document_state_id)
-        return;
-    restore_persisted_state_from_session_history_entry(*entry, false);
+    bool restores_scroll_position = scroll_position_is_still_to_be_restored();
+    end_scroll_position_restoration();
+    if (restores_scroll_position)
+        restore_scroll_position_data(*active_session_history_entry());
 }
 
 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#restore-scroll-position-data
@@ -832,7 +823,7 @@ void LocalNavigable::restore_scroll_position_data(SessionHistoryEntry const& ent
     if (!document)
         return;
 
-    // FIXME: If the document has been scrolled by the user, return.
+    // NB: A scroll by the user ends a pending restoration, so that this does not undo it.
     auto scroll_offset = viewport_scroll_offset_in_scroll_range(*document, *scroll_position_data.viewport_scroll_position);
     Web::AsyncScrollNodeStableID viewport_stable_node_id { .node_id = document->unique_id(), .kind = Web::AsyncScrollNodeKind::Viewport };
     store_scroll_offset(viewport_stable_node_id, scroll_offset, Painting::CompositorScrollRequest::ProgrammaticJumpEvenIfUnmoved);
@@ -840,8 +831,22 @@ void LocalNavigable::restore_scroll_position_data(SessionHistoryEntry const& ent
 
 void LocalNavigable::clamp_viewport_scroll_offset()
 {
-    if (auto document = active_document())
-        store_scroll_offset({ .node_id = document->unique_id(), .kind = Web::AsyncScrollNodeKind::Viewport }, viewport_scroll_offset_in_scroll_range(*document, m_viewport_scroll_offset), Painting::CompositorScrollRequest::None);
+    auto document = active_document();
+    if (!document)
+        return;
+    Web::AsyncScrollNodeStableID viewport_stable_node_id { .node_id = document->unique_id(), .kind = Web::AsyncScrollNodeKind::Viewport };
+
+    // AD-HOC: Restore as much of a pending scroll position as is in range by now, so that the document does not show at
+    //         another position until it has loaded.
+    if (scroll_position_is_still_to_be_restored()) {
+        auto restoration = m_pending_scroll_position_restoration.release_value();
+        auto scroll_position = *active_session_history_entry()->scroll_position_data().viewport_scroll_position;
+        store_scroll_offset(viewport_stable_node_id, viewport_scroll_offset_in_scroll_range(*document, scroll_position), Painting::CompositorScrollRequest::ProgrammaticJump);
+        restoration.has_put_viewport_in_place = true;
+        m_pending_scroll_position_restoration = move(restoration);
+        return;
+    }
+    store_scroll_offset(viewport_stable_node_id, viewport_scroll_offset_in_scroll_range(*document, m_viewport_scroll_offset), Painting::CompositorScrollRequest::None);
 }
 
 // NB: This navigable stores the offset of its viewport itself, and tells its scrolls only of a store that moved it.
@@ -1809,6 +1814,7 @@ struct FfiNavigationStart {
 // Called by Bindings/Rust/src/html/navigable.rs.
 extern "C" {
 void web_html_local_navigable_save_persisted_state(LocalNavigable*);
+void web_html_local_navigable_end_scroll_position_restoration(LocalNavigable*);
 void web_html_local_navigable_finalize_a_same_document_navigation(LocalNavigable*, SessionHistoryEntry* target_entry, SessionHistoryEntry* entry_to_replace, HistoryHandlingBehavior, u8 user_involvement, SessionHistoryEntry* previous_entry, SameDocumentNavigationKind);
 void web_html_local_navigable_apply_the_reload_history_step(LocalNavigable*, SessionHistoryEntry* reloading_entry, ReadonlyBytes const* navigation_api_state, u8 user_involvement);
 bool web_html_navigable_is_of_an_svg_page(LocalNavigable*);
@@ -1828,6 +1834,11 @@ void web_html_finalize_a_javascript_url_navigation(LocalNavigable*, u8 user_invo
 void web_html_local_navigable_save_persisted_state(LocalNavigable* navigable)
 {
     navigable->save_persisted_state_to_active_session_history_entry();
+}
+
+void web_html_local_navigable_end_scroll_position_restoration(LocalNavigable* navigable)
+{
+    navigable->end_scroll_position_restoration();
 }
 
 void web_html_local_navigable_finalize_a_same_document_navigation(LocalNavigable* navigable, SessionHistoryEntry* target_entry, SessionHistoryEntry* entry_to_replace, HistoryHandlingBehavior history_handling, u8 user_involvement, SessionHistoryEntry* previous_entry, SameDocumentNavigationKind kind)
@@ -2214,6 +2225,8 @@ bool LocalNavigable::store_viewport_scroll_offset(DOM::Document& document, CSSPi
     if (m_viewport_scroll_offset == scroll_offset)
         return false;
     m_viewport_scroll_offset = scroll_offset;
+    if (m_pending_scroll_position_restoration.has_value() && m_pending_scroll_position_restoration->has_put_viewport_in_place)
+        end_scroll_position_restoration();
     // The viewport's row holds the offset, which is published next to the store it mirrors rather than by each
     // caller. A document without a layout tree is handed it when it builds one.
     if (auto* arena = document.layout_node_arena_if_created())

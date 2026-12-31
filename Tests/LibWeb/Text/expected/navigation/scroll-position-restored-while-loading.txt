@@ -1,0 +1,15 @@
+no script: 3000 while loading
+  3000 after the script, 3000 once loaded
+history.replaceState({}, ''): 3000 while loading
+  3000 after the script, 3000 once loaded
+history.scrollRestoration = 'manual': 3000 while loading
+  3000 after the script, 3000 once loaded
+scrollTo(0, 500): 3000 while loading
+  500 after the script, 500 once loaded
+location.hash = 'target': 3000 while loading
+  4000 after the script, 4000 once loaded
+history.pushState({}, ''): 3000 once loaded
+  3000 after going back
+left before it was loaded: 3000 while loading
+  3000 once loaded
+scrolled by the user: true, stays there once loaded: true

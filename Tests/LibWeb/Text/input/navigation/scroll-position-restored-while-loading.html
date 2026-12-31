@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<style>
+    iframe { position: absolute; top: 0; left: 0; width: 300px; height: 300px }
+</style>
+<script>
+    promiseTest(async () => {
+        const eventOf = (target, type) => new Promise(resolve => target.addEventListener(type, resolve, { once: true }));
+        const nextMessage = async () => (await eventOf(window, "message")).data;
+        let frame;
+        const run = script => frame.contentWindow.postMessage(script, "*");
+        const position = () => {
+            run("requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage(scrollY, '*')))");
+            return nextMessage();
+        };
+
+        // Opens a page scrolled to 3000, leaves it, and goes back to it. Resolves while the page is still loading.
+        const goBack = async () => {
+            frame = document.createElement("iframe");
+            frame.src = "../../data/tall-page-held-while-going-back.html";
+            document.body.append(frame);
+            await eventOf(frame, "load");
+            run("scrollTo(0, 3000); location.search = '?left'");
+            await eventOf(frame, "load");
+            run("history.back()");
+            return nextMessage();
+        };
+        const finishLoading = async () => {
+            run("finishLoading()");
+            await eventOf(frame, "load");
+            return position();
+        };
+
+        for (const script of [
+            "",
+            "history.replaceState({}, '')",
+            "history.scrollRestoration = 'manual'",
+            "scrollTo(0, 500)",
+            "location.hash = 'target'",
+        ]) {
+            println(`${script || "no script"}: ${await goBack()} while loading`);
+            run(script);
+            println(`  ${await position()} after the script, ${await finishLoading()} once loaded`);
+            frame.remove();
+        }
+
+        await goBack();
+        run("history.pushState({}, '')");
+        println(`history.pushState({}, ''): ${await finishLoading()} once loaded`);
+        run("addEventListener('popstate', () => parent.postMessage('popstate', '*')); history.back()");
+        await nextMessage();
+        println(`  ${await position()} after going back`);
+        frame.remove();
+
+        await goBack();
+        run("document.querySelector('a').click()");
+        await eventOf(frame, "load");
+        run("history.back()");
+        println(`left before it was loaded: ${await nextMessage()} while loading`);
+        println(`  ${await finishLoading()} once loaded`);
+        frame.remove();
+
+        await goBack();
+        await internals.wheel(50, 50, 0, -200);
+        const scrolledTo = await position();
+        println(`scrolled by the user: ${scrolledTo < 3000}, stays there once loaded: ${await finishLoading() === scrolledTo}`);
+        frame.remove();
+    });
+</script>

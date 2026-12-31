@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    promiseTest(async () => {
+        const eventOf = (target, type) => new Promise(resolve => target.addEventListener(type, resolve, { once: true }));
+        for (const script of [
+            "history.replaceState({}, '')",
+            "addEventListener('DOMContentLoaded', () => history.replaceState({}, ''))",
+            "history.scrollRestoration = 'manual'; history.replaceState({}, '')",
+        ]) {
+            const frame = document.createElement("iframe");
+            const run = script => frame.contentWindow.postMessage(script, "*");
+            frame.src = `../../data/tall-page-running-scripts.html?${encodeURIComponent(script)}`;
+            document.body.append(frame);
+            await eventOf(frame, "load");
+            run("scrollTo(0, 3000); location.search = '?'");
+            await eventOf(frame, "load");
+            run("history.back()");
+            await eventOf(frame, "load");
+            run("requestAnimationFrame(() => parent.postMessage(scrollY, '*'))");
+            println(`${script}: ${(await eventOf(window, "message")).data}`);
+            frame.remove();
+        }
+    });
+</script>

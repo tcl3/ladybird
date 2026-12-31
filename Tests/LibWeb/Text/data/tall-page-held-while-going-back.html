@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<style>
+    body { margin: 0 }
+    div { height: 5000px }
+    a { position: absolute; top: 4000px }
+</style>
+<script>
+    addEventListener("unload", () => {});
+    addEventListener("message", ({ data }) => eval(data));
+</script>
+<div></div>
+<a id="target" href="?">link</a>
+<script>
+    // A page that is gone back to does not finish loading before the test calls finishLoading(), since a document that
+    // stays open delays the load event.
+    function finishLoading() {
+        document.querySelector("iframe").contentDocument.close();
+    }
+    if (performance.getEntriesByType("navigation")[0].type === "back_forward") {
+        document.body.append(document.createElement("iframe"));
+        document.querySelector("iframe").contentDocument.open();
+        requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage(scrollY, "*")));
+    }
+</script>

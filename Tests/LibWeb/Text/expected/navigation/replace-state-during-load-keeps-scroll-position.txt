@@ -1,0 +1,3 @@
+history.replaceState({}, ''): 3000
+addEventListener('DOMContentLoaded', () => history.replaceState({}, '')): 3000
+history.scrollRestoration = 'manual'; history.replaceState({}, ''): 0

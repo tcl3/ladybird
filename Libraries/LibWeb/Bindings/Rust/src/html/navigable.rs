@@ -64,6 +64,7 @@ use crate::xhr::form_data::FormData;
 unsafe extern "C" {
     /// https://html.spec.whatwg.org/multipage/browsing-the-web.html#save-persisted-state
     fn web_html_local_navigable_save_persisted_state(navigable: *mut c_void);
+    fn web_html_local_navigable_end_scroll_position_restoration(navigable: *mut c_void);
     #[expect(improper_ctypes, reason = "C++ reads the entries through its own declaration")]
     fn web_html_local_navigable_finalize_a_same_document_navigation(
         navigable: *mut c_void,
@@ -1200,6 +1201,9 @@ impl CppNavigable {
         );
 
         // 19. Scroll to the fragment given navigable's active document, and allow text directive scroll.
+        // NB: The fragment decides where the document scrolls from now on.
+        // SAFETY: The navigable is live.
+        unsafe { web_html_local_navigable_end_scroll_position_restoration(self.0.as_ptr()) };
         // SAFETY: The parser is not used once something else can be associated with the document.
         let is_parsing = unsafe { dom_bindings::document_parser(cx, active_document().cell()) }
             .is_some_and(|parser| !parser.is_stopped());

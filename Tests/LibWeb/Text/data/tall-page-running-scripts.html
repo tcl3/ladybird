@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<style>
+    div { height: 5000px }
+</style>
+<script>
+    addEventListener("unload", () => {});
+    addEventListener("message", ({ data }) => eval(data));
+    eval(decodeURIComponent(location.search.slice(1)));
+</script>
+<div></div>

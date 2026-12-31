@@ -48,11 +48,6 @@ unsafe extern "C" {
         entry: *const SessionHistoryEntry,
         suppress_scrolling: bool,
     );
-    #[expect(improper_ctypes, reason = "C++ reads the entry through its own declaration")]
-    fn web_dom_document_schedule_persisted_state_restoration_retry(
-        document: *mut c_void,
-        entry: *const SessionHistoryEntry,
-    );
     fn web_dom_document_invoke_webdriver_bidi_navigation_committed(document: *mut c_void);
     fn web_dom_document_is_ready_for_webdriver_bidi_scripts(document: *mut c_void);
     fn web_dom_run_content_scripts_whose_time_came(document: *mut c_void);
@@ -252,12 +247,6 @@ pub(crate) fn update_document_for_history_step_application(
 
             // 2. Restore persisted state given entry.
             restore_persisted_state(document, &entry, scrolling_blocked_in_new_document);
-            if !scrolling_blocked_in_new_document {
-                // SAFETY: The Document and the entry are live.
-                unsafe {
-                    web_dom_document_schedule_persisted_state_restoration_retry(document.as_ptr(), Rc::as_ptr(&entry));
-                }
-            }
 
             // 3. Initialize the navigation API entries for a new document given navigation, entriesForNavigationAPI,
             //    and entry.

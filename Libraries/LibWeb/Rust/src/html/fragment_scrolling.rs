@@ -65,6 +65,7 @@ unsafe extern "C" {
     fn web_dom_document_set_needs_to_record_display_list(document: RawNodeRef);
     /// https://drafts.csswg.org/cssom-view-1/#scroll-to-the-beginning-of-the-document
     fn web_dom_document_scroll_to_the_beginning(document: RawNodeRef);
+    fn web_dom_document_scroll_position_is_still_to_be_restored(document: RawNodeRef) -> bool;
     /// https://wicg.github.io/scroll-to-text-fragment/#urls-in-ua-features
     fn web_dom_document_update_text_fragment_indication_visibility(document: RawNodeRef, visible: bool);
     fn web_dom_document_browsing_context_group_has_multiple_contexts(document: RawNodeRef) -> bool;
@@ -424,7 +425,20 @@ pub(crate) fn scroll_to_the_fragment(
     allow_text_directive_scroll: bool,
 ) {
     let indicated_part = determine_the_indicated_part(main_thread, document);
-    scroll_to_the_indicated_part(main_thread, document, &indicated_part, allow_text_directive_scroll);
+    let scrolls_viewport = !scroll_position_is_still_to_be_restored(document);
+    scroll_to_the_indicated_part(
+        main_thread,
+        document,
+        &indicated_part,
+        allow_text_directive_scroll,
+        scrolls_viewport,
+    );
+}
+
+/// Whether `document` is loading and goes back to the scroll position that it was left at, rather than to its fragment.
+fn scroll_position_is_still_to_be_restored(document: NodeRef) -> bool {
+    // SAFETY: The document is live.
+    unsafe { web_dom_document_scroll_position_is_still_to_be_restored(document) }
 }
 
 fn scroll_to_the_indicated_part(
@@ -432,6 +446,7 @@ fn scroll_to_the_indicated_part(
     document: NodeRef,
     indicated_part: &IndicatedPart,
     allow_text_directive_scroll: bool,
+    scrolls_viewport: bool,
 ) {
     // To scroll to the fragment given a Document document:
 
@@ -448,8 +463,10 @@ fn scroll_to_the_indicated_part(
             set_target_element(main_thread, document, None);
 
             // 2. Scroll to the beginning of the document for document. [CSSOMVIEW]
-            // SAFETY: The document is live.
-            unsafe { web_dom_document_scroll_to_the_beginning(document) };
+            if scrolls_viewport {
+                // SAFETY: The document is live.
+                unsafe { web_dom_document_scroll_to_the_beginning(document) };
+            }
 
             // 3. Return.
             return;
@@ -507,7 +524,9 @@ fn scroll_to_the_indicated_part(
     //    9. Let blockPosition be "center" if scrollTarget is a range, "start" otherwise.
     //    10. Scroll a target into view, with target set to scrollTarget, behavior set to "auto",
     //        block set to blockPosition, and inline set to "nearest".
-    if let Some(range) = range {
+    if !scrolls_viewport {
+        // NB: The document goes back to the position it was left at instead.
+    } else if let Some(range) = range {
         scroll_range_into_view(range.range());
     } else {
         scroll_element_fragment_into_view(main_thread, document, target);
@@ -719,7 +738,7 @@ pub(crate) fn try_to_scroll_to_the_fragment(
     //         range's position after layout shifts. The DOMContentLoaded and load-completion passes still
     //         repeat the search so script-driven changes to the matching text are observed.
     if let Some(range) = first_text_fragment_range(document) {
-        if allow_text_directive_scroll {
+        if allow_text_directive_scroll && !scroll_position_is_still_to_be_restored(document) {
             update_layout(main_thread, document, UpdateLayoutReason::RangeGetClientRects);
             // SAFETY: The document keeps the range alive.
             scroll_range_into_view(unsafe { range.as_ref() });
@@ -840,7 +859,7 @@ pub fn process_scroll_behavior_for_the_fragment(cx: impl OnMainThread, document:
     }
     // 3. Otherwise, scroll to the fragment given document.
     else {
-        scroll_to_the_indicated_part(main_thread, document, &indicated_part, false);
+        scroll_to_the_indicated_part(main_thread, document, &indicated_part, false, true);
     }
 }
 
