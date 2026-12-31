@@ -1953,7 +1953,13 @@ void CanonicalTraversable::run_document_unload_task(RefPtr<WebContentPage> endpo
     auto child_navigable_destruction = reason == UnloadReason::ChildNavigableDestruction && stop_hosting_after_unload == Web::HTML::StopHostingAfterUnload::Yes
         ? Web::HTML::ChildNavigableDestruction::Yes
         : Web::HTML::ChildNavigableDestruction::No;
-    endpoint->async_run_descendant_unload_task(navigable_id, child_navigable_destruction, stop_hosting_after_unload, endpoint->history_requests().track([finish, watch = move(watch)](IPC::ReplyOr<void>) {
+    endpoint->async_run_descendant_unload_task(navigable_id, child_navigable_destruction, stop_hosting_after_unload, endpoint->history_requests().track([weak_this = make_weak_ptr<CanonicalTraversable>(), navigable_id, finish, watch = move(watch)](IPC::ReplyOr<Optional<Web::HTML::SessionHistoryEntryPersistedState>> entry_persisted_state) {
+        // https://html.spec.whatwg.org/multipage/browsing-the-web.html#activate-history-entry
+        // 1. Save persisted state to the navigable's active session history entry.
+        if (weak_this && !entry_persisted_state.is_error() && entry_persisted_state.value().has_value()) {
+            if (auto navigable = weak_this->find(navigable_id); navigable.has_value())
+                weak_this->update_session_history_entry_persisted_state(*navigable, *entry_persisted_state.value());
+        }
         finish();
     }));
 }

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<script src="../include.js"></script>
+<script>
+    // The process that hosts a page reports the scroll position that the page was left at, since the process hosting
+    // the next page does not know it.
+    promiseTest(async () => {
+        const nextMessage = () => new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+        const createPage = async name => {
+            const url = new URL(await httpTestServer().createEcho("GET", `/scroll-position-${name}`, {
+                status: 200,
+                headers: { "Content-Type": "text/html" },
+                body: `<!DOCTYPE html><div style="height: 5000px"></div><script>
+                    onmessage = ({ data }) => eval(data);
+                    onload = () => setTimeout(() => (opener ?? parent).postMessage(scrollY, "*"));
+                <\/script>`,
+            }));
+            url.hostname = uniqueLocalhostHostname(name);
+            return url.href;
+        };
+        const first = await createPage("first");
+        const second = await createPage("second");
+
+        const frame = document.createElement("iframe");
+        document.body.append(frame);
+        for (const [name, page] of [["iframe", frame.contentWindow], ["popup", open("about:blank", "popup")]]) {
+            const runUntilNextPage = script => {
+                const message = nextMessage();
+                page.postMessage(script, "*");
+                return message;
+            };
+            const loaded = nextMessage();
+            page.location.href = first;
+            await loaded;
+            await runUntilNextPage(`scrollTo(0, 3000); location.href = "${second}"`);
+            println(`${name}, back: ${await runUntilNextPage("scrollTo(0, 1000); history.back()")}`);
+            println(`${name}, forward: ${await runUntilNextPage("history.forward()")}`);
+        }
+        open("", "popup").close();
+        frame.remove();
+    });
+</script>

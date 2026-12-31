@@ -904,18 +904,18 @@ void ConnectionFromClient::release_held_parser_start(Web::PageId page_id, Web::H
     Web::HTML::HistoryExecutor::cancel_held_parser_start(navigable_id, document_id);
 }
 
-void ConnectionFromClient::run_descendant_unload_task(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id, Web::HTML::ChildNavigableDestruction child_navigable_destruction, Web::HTML::StopHostingAfterUnload stop_hosting_after_unload, IPC::Reply<> reply)
+void ConnectionFromClient::run_descendant_unload_task(Web::PageId page_id, Web::HTML::CrossProcessId navigable_id, Web::HTML::ChildNavigableDestruction child_navigable_destruction, Web::HTML::StopHostingAfterUnload stop_hosting_after_unload, IPC::Reply<Optional<Web::HTML::SessionHistoryEntryPersistedState>> reply)
 {
     auto page = this->page(page_id);
     auto navigable = Web::HTML::local_navigable_with_id(navigable_id);
     if (!page.has_value() || !navigable) {
-        reply();
+        reply({});
         return;
     }
     VERIFY(&navigable->page() == &page->page());
 
-    navigable->run_ui_descendant_unload_task(child_navigable_destruction, stop_hosting_after_unload, GC::create_function(navigable->heap(), GC::captures(move(reply)), [](auto& reply) {
-        reply();
+    navigable->run_ui_descendant_unload_task(child_navigable_destruction, stop_hosting_after_unload, GC::create_function(navigable->heap(), GC::captures(move(reply)), [](auto& reply, Optional<Web::HTML::SessionHistoryEntryPersistedState> entry_persisted_state) {
+        reply(move(entry_persisted_state));
     }));
 }
 

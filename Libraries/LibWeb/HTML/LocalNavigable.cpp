@@ -688,11 +688,11 @@ void LocalNavigable::queue_navigation_api_state_clear_task()
 }
 
 // https://html.spec.whatwg.org/multipage/document-lifecycle.html#unload-a-document-and-its-descendants
-void LocalNavigable::run_ui_descendant_unload_task(ChildNavigableDestruction child_navigable_destruction, StopHostingAfterUnload stop_hosting_after_unload, GC::Ref<GC::Function<void()>> on_complete)
+void LocalNavigable::run_ui_descendant_unload_task(ChildNavigableDestruction child_navigable_destruction, StopHostingAfterUnload stop_hosting_after_unload, GC::Ref<GC::Function<void(Optional<SessionHistoryEntryPersistedState>)>> on_complete)
 {
     // 2. Unload a document and its descendants given childNavigable's active document, null, and incrementUnloaded.
     if (has_been_destroyed()) {
-        on_complete->function()();
+        on_complete->function()({});
         return;
     }
 
@@ -705,6 +705,7 @@ void LocalNavigable::run_ui_descendant_unload_task(ChildNavigableDestruction chi
     // The UI process has already unloaded this document's descendants.
     queue_a_task(Task::Source::NavigationAndTraversal, nullptr, nullptr,
         GC::create_function(heap(), GC::captures(GC::Ref { *this }, stop_hosting_after_unload, on_complete), [](auto& navigable, auto& stop_hosting_after_unload, auto& on_complete) {
+            Optional<SessionHistoryEntryPersistedState> entry_persisted_state;
             if (auto active_document = navigable->active_document()) {
                 // The browsing context's WindowProxy outlives the document, since scripts hold it for the navigable.
                 if (auto browsing_context = active_document->browsing_context())
@@ -716,6 +717,15 @@ void LocalNavigable::run_ui_descendant_unload_task(ChildNavigableDestruction chi
                     replicated_state = navigable->replicated_state();
                 active_document->unload();
 
+                // https://html.spec.whatwg.org/multipage/browsing-the-web.html#activate-history-entry
+                // 1. Save persisted state to the navigable's active session history entry.
+                // NB: The page that activates the next entry does not host this document, so its state is saved here.
+                if (replicated_state.has_value()) {
+                    navigable->save_persisted_state_to_active_session_history_entry();
+                    if (auto entry = navigable->active_session_history_entry())
+                        entry_persisted_state = create_session_history_entry_persisted_state(*entry);
+                }
+
                 // Another page hosts the navigable's next document, or destroys the navigable. A RemoteNavigable takes
                 // the navigable's place in the same task, so no task here sees the navigable without an active
                 // document.
@@ -725,7 +735,7 @@ void LocalNavigable::run_ui_descendant_unload_task(ChildNavigableDestruction chi
                 if (replicated_state.has_value() && !navigable->has_been_destroyed())
                     navigable->page().stop_hosting(*navigable, replicated_state.release_value());
             }
-            on_complete->function()();
+            on_complete->function()(move(entry_persisted_state));
         }));
 }
 

@@ -1,0 +1,4 @@
+iframe, back: 3000
+iframe, forward: 1000
+popup, back: 3000
+popup, forward: 1000
